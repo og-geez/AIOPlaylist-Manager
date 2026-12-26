@@ -34,7 +34,11 @@ SHOWS = {
     'tt9000005': {},                     # no metadata
     'tt9100001': {1: 450}, 'tt9100002': {1: 450}, 'tt9100003': {1: 450},
     'tt9200001': {1: 1200},              # longer than one playlist
+    'anilist:101': {1: 3},               # its addon calls it a series
+    'anilist:102': {1: 2},               # its addon calls it anime
 }
+# the type byte each AniList number answers to
+ANIME_TYPES = {'anilist:101': 2, 'anilist:102': 3, 'anilist:103': 1}
 UNKNOWN_MOVIES = {'tt0000086'}
 ERRORS = {'tt9300001': 404, 'tt9300002': 500}
 
@@ -42,13 +46,15 @@ ERRORS = {'tt9300001': 404, 'tt9300002': 500}
 def decode(item_id):
     b = bytes.fromhex(item_id)
     number = int.from_bytes(b[3:9], 'big')
+    if b[1] & 15 == 6:
+        return 'anilist:%d' % number
     return 'tmdb:%d' % number if b[1] & 15 == 2 else 'tt%07d' % number
 
 
 def episode_id(ref, season, episode):
-    tmdb = ref.startswith('tmdb:')
-    head = bytes([0xa1, (4 << 4) | (2 if tmdb else 1), 2])
-    number = int(ref[5:] if tmdb else ref[2:])
+    source = 6 if ref.startswith('anilist:') else 2 if ref.startswith('tmdb:') else 1
+    head = bytes([0xa1, (4 << 4) | source, ANIME_TYPES.get(ref, 2)])
+    number = int(ref.split(':')[-1].lstrip('t'))
     return (head + number.to_bytes(6, 'big') + season.to_bytes(2, 'big') + episode.to_bytes(2, 'big')).ljust(16, b'\0').hex()
 
 
@@ -135,8 +141,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/Items' and query.get('includeitemtypes') == 'Playlist':
             return self.send(200, {'Items': [{'Id': dashed(k), 'Name': v['name']} for k, v in PLAYLISTS.items()]})
         if path == '/Items' and method == 'GET':
-            return self.send(200, {'Items': [{'Id': dashed(i), 'Name': 'A movie', 'Type': 'Movie'} for i in query['ids'].split(',')
-                                             if decode(i) not in UNKNOWN_MOVIES]})
+            out = []
+            for i in query['ids'].split(','):
+                ref, media = decode(i), bytes.fromhex(i)[2]
+                if ref in UNKNOWN_MOVIES:
+                    continue
+                # an AniList number asked for the wrong way comes back with the number as its name
+                unknown = ref in ANIME_TYPES and ANIME_TYPES[ref] != media
+                out.append({'Id': dashed(i), 'Name': ref if unknown else 'A movie', 'Type': 'Movie'})
+            return self.send(200, {'Items': out})
         if method == 'DELETE':
             PLAYLISTS.pop(path.split('/')[-1].replace('-', ''), None)
             return self.send(204)
@@ -145,7 +158,8 @@ class Handler(BaseHTTPRequestHandler):
             ref = decode(match[1])
             if ref in ERRORS:
                 return self.send(ERRORS[ref], {'Message': 'made-up error'})
-            return self.send(200, {'Items': episodes(ref)})
+            wrong_type = ref in ANIME_TYPES and ANIME_TYPES[ref] != bytes.fromhex(match[1])[2]
+            return self.send(200, {'Items': [] if wrong_type else episodes(ref)})
         if path == '/Playlists':
             COUNT['playlist'] += 1
             new_id = '%032x' % COUNT['playlist']

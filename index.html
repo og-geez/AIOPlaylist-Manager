@@ -177,7 +177,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <summary>Debugger</summary>
 <p class="dim">The report leaves out your API keys, server address and profile names. It does include your list's titles and notes. Read it over before you share it.</p>
 <label><input type="checkbox" id="verbose"> Also record successful response bodies (shortened)</label>
-<label for="inspect">Look up one title (tt number or tmdb:number) to see what your server knows about it</label>
+<label for="inspect">Look up one title (tt number, tmdb:number or anilist:number) to see what your server knows about it</label>
 <input type="text" id="inspect" placeholder="tt2364582">
 <button id="inspectBtn" class="alt" disabled>Look up</button>
 <button id="copy" class="alt">Copy report</button>
@@ -189,7 +189,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 
 <script>
 'use strict';
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -336,14 +336,15 @@ function readSelection(text) {
   });
 }
 
-/* AIOStreams packs a tt or tmdb: number into the item ID. Internal format, may change. */
-function itemId(kind, ref) {
-  const tmdb = ref.startsWith('tmdb:');
+/* AIOStreams packs a tt, tmdb: or anilist: number into the item ID. Internal format, may change.
+   media is the type the metadata addon serves the title as: 1 movie, 2 series, 3 anime. */
+function itemId(kind, ref, media = kind === 'movie' ? 1 : 2) {
+  const source = ref.startsWith('anilist:') ? 6 : ref.startsWith('tmdb:') ? 2 : 1;
   const b = new Uint8Array(16);
   b[0] = 0xa1;
-  b[1] = ((kind === 'movie' ? 1 : 2) << 4) | (tmdb ? 2 : 1);
-  b[2] = kind === 'movie' ? 1 : 2;
-  let n = Number(ref.slice(tmdb ? 5 : 2));
+  b[1] = ((kind === 'movie' ? 1 : 2) << 4) | source;
+  b[2] = media;
+  let n = Number(ref.replace(/^\D+/, ''));
   for (let i = 8; i >= 3; i--) { b[i] = n % 256; n = Math.floor(n / 256); }
   b.fill(0xff, 9, 13);
   // AIOMetadata uses the same layout with a format version in the next byte
@@ -1048,14 +1049,18 @@ $('name').oninput = () => {
 };
 
 /* ---------- resolve: read-only ---------- */
+async function listEpisodes(seriesId) {
+  let items = [];
+  try { items = (await call('GET', `/Shows/${seriesId}/Episodes`, {query: {Fields: 'ProviderIds'}})).Items; }
+  catch (e) { if (e.status !== 404) throw e; }
+  return items.map(e => ({id: e.Id, name: e.Name || '', show: e.SeriesName || '', s: e.ParentIndexNumber, e: e.IndexNumber,
+    unaired: e.LocationType === 'Virtual' || Date.parse(e.PremiereDate) > Date.now()}));
+}
+
 async function episodesOf(tt) {
   const hit = S.cache.get(tt);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.list;
-  let items = [];
-  try { items = (await call('GET', `/Shows/${itemId('series', tt)}/Episodes`, {query: {Fields: 'ProviderIds'}})).Items; }
-  catch (e) { if (e.status !== 404) throw e; }
-  const list = items.map(e => ({id: e.Id, name: e.Name || '', s: e.ParentIndexNumber, e: e.IndexNumber,
-    unaired: e.LocationType === 'Virtual' || Date.parse(e.PremiereDate) > Date.now()}));
+  const list = await listEpisodes(itemId('series', tt));
   // empty answers are not kept, so the next try asks again
   if (list.length) S.cache.set(tt, {at: Date.now(), list});
   return list;
@@ -1445,18 +1450,59 @@ $('missing').onclick = async () => {
 };
 
 /* ---------- debugger ---------- */
+function logSeasons(episodes) {
+  for (const s of [...new Set(episodes.map(x => x.s))].sort((a, b) => a - b)) {
+    const eps = episodes.filter(x => x.s === s);
+    log('LOOK', `  season ${s}: ${eps.map(x => x.e + (x.unaired ? '(unaired)' : '')).join(' ')}`);
+  }
+}
+
+/* The type inside the ID has to match what the metadata addon serves, so an AniList number is tried every way. */
+async function lookUpAniList(ref) {
+  const shows = [], films = [], failed = [];
+  const attempt = async (label, job) => {
+    try { await job(); }
+    catch (e) {
+      // a server that is unreachable or signed out would fail every way, so stop at once
+      if (!e.status || e.status === 401 || e.status === 403) throw e;
+      failed.push(label);
+      log('LOOK', `${ref} ${label}: error, ${e.message}`);
+    }
+  };
+  for (const [as, media] of [['series', 2], ['anime', 3]]) {
+    const id = itemId('series', ref, media);
+    await attempt(`show as ${as}`, async () => {
+      const episodes = await listEpisodes(id);
+      const name = episodes.length ? episodes[0].show || episodes[0].name : '';
+      log('LOOK', `${ref} show as ${as}, ID ${id}: ${episodes.length} episodes${name ? ` ("${name}")` : ''}`);
+      logSeasons(episodes);
+      if (episodes.length) shows.push(`${episodes.length} episodes as ${as}`);
+    });
+  }
+  for (const [as, media] of [['movie', 1], ['anime', 3]]) {
+    const id = itemId('movie', ref, media);
+    await attempt(`film as ${as}`, async () => {
+      const item = (await call('GET', '/Items', {query: {Ids: id, Fields: 'ProviderIds'}})).Items[0];
+      log('LOOK', `${ref} film as ${as}, ID ${id}: ${item ? `found "${item.Name}"` : 'not found'}`);
+      // AIOStreams answers with the number as the name when it has no details
+      if (item && item.Name !== ref) films.push(`a film "${item.Name}" as ${as}`);
+    });
+  }
+  // a show can also answer to a film ID, so films only count when there are no episodes
+  const found = shows.length ? shows : films;
+  status(`${ref}: ${found.length ? 'found ' + found.join(', ') : 'nothing found'}.${failed.length ? ' Some tries gave an error.' : ''} Details are in the debug log.`);
+}
+
 $('inspectBtn').onclick = () => run('Look up', async () => {
   const tt = $('inspect').value.trim().toLowerCase();
-  if (!/^(tt|tmdb:)\d+$/.test(tt)) throw new Error('Enter a tt number like tt2364582, or tmdb:1403.');
+  if (!/^(tt|tmdb:|anilist:)\d+$/.test(tt)) throw new Error('Enter a tt number like tt2364582, tmdb:1403, or anilist:16498.');
+  if (tt.startsWith('anilist:')) return lookUpAniList(tt);
   const movie = await call('GET', '/Items', {query: {Ids: itemId('movie', tt), Fields: 'ProviderIds'}});
   S.cache.delete(tt);
   const episodes = await episodesOf(tt);
   log('LOOK', `${tt} movie ID ${itemId('movie', tt)}: ${movie.Items.length ? `found "${movie.Items[0].Name}"` : 'not found'}`);
   log('LOOK', `${tt} series ID ${itemId('series', tt)}: ${episodes.length} episodes`);
-  for (const s of [...new Set(episodes.map(x => x.s))].sort((a, b) => a - b)) {
-    const eps = episodes.filter(x => x.s === s);
-    log('LOOK', `  season ${s}: ${eps.map(x => x.e + (x.unaired ? '(unaired)' : '')).join(' ')}`);
-  }
+  logSeasons(episodes);
   status('Look-up written to the debug log.');
 });
 
