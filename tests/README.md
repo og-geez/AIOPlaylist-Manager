@@ -20,6 +20,7 @@ npm test
 | `mdblist.test.js` | MDBList import, rank order, no CORS preflight |
 | `preview.test.js` | the warning shown inside app previews |
 | `remember.test.js` | what is kept between visits, and that keys never are |
+| `episodes.test.js` | single IMDb episodes, undo after a reload, copying missing titles |
 
 `node run.js imdb` runs one file. Screenshots are written to `tests/.out/`.
 

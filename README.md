@@ -95,20 +95,25 @@ every aired episode unless you change its selection.
 - To update a playlist, load the list again, connect, and pick the playlist in
   the **Playlist** box. If one matches the name in **Name for a new playlist**,
   it is picked for you. Updating **replaces** what is in it, and asks you first.
-- **Restore previous contents** puts back what an update replaced, until you
-  reload the page. It does not delete playlists the tool created.
+- **Restore previous contents** puts back what the last update replaced. It
+  still works after a reload, in the same browser, once you connect to the same
+  server. It does not delete playlists the tool created.
+- **Copy missing titles** appears after a check or update that could not find
+  everything, and copies those rows with the reason.
 - **Stop** halts a run. If a new playlist is left partly filled, press **Update
   playlist** to finish it.
 
 ## Your keys and data
 
-- Your browser talks only to your server and, for MDBList lists, to MDBList.
+- Your browser talks only to your server, to MDBList for MDBList lists, and to
+  TMDB if you look up single episodes.
   Each key goes only to the service it belongs to.
 - Keys and sign-ins are not saved. Closing or reloading the page forgets them.
 - Your browser remembers the last server address, MDBList link and playlist
   name, so you don't have to type them again. **Forget them** at the top of the
   page clears them. For an IMDb list it also keeps a few of the list's title
-  numbers, so the name is only filled in for the same list.
+  numbers, so the name is only filled in for the same list. The last update is
+  kept too, as item numbers, so it can be undone.
 - An AIOStreams API key has administrator access. Remove it in AIOStreams when
   you no longer need it, or use Quick Connect.
 - AIOStreams can't end a Quick Connect sign-in early. This page only forgets it.
@@ -140,12 +145,17 @@ includes your list's titles and notes, so read it before posting it in an
 - A show your server returns an error for is skipped and named. If you then
   replace a playlist, you are asked first, because that show's episodes would be
   removed from it.
-- Single TV episodes in an **IMDb** list are not supported (MDBList ones are).
+- Single TV episodes in an **IMDb** list need a free TMDB API key, because the
+  export does not say which show they belong to. The page asks for it when your
+  list has any. It goes only to TMDB and is not saved. This has only been
+  tested against a stand-in, not TMDB itself.
 - On AIOMetadata, a movie your server has no details for is left out and
   reported. Season and episode numbers depend on its metadata settings, so check
   the preview.
 - The tool relies on the item ID format of AIOStreams and AIOMetadata, which is
   internal and could change.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## Development
 

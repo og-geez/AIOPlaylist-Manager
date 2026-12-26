@@ -37,6 +37,7 @@ td input[type=text]{min-width:110px;padding:4px 6px}
 .seg input:checked+span{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .seg input:focus-visible+span{outline:2px solid var(--acc)}
 .seg input:disabled+span{opacity:.45;cursor:default}
+textarea{width:100%;font:13px ui-monospace,monospace;margin-top:10px}
 button.link{background:none;border:0;padding:0;margin:0;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer}
 .badge{color:var(--ok);font-size:13px;font-weight:400;margin-left:8px}
 input[type=file]{max-width:100%;font:inherit;margin:6px 0}
@@ -64,7 +65,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <h1>List to AIOStreams playlist <span class="dim" id="version"></span></h1>
 <p>Turn an IMDb or MDBList list into a playlist on your AIOStreams or AIOMetadata server.</p>
 <p class="dim">Runs in your browser. Keys and sign-ins are never saved.</p>
-<p class="dim" id="remembered" hidden>This browser remembers your last server address, list and playlist name. <button id="forget" class="link">Forget them</button></p>
+<p class="dim" id="remembered" hidden>This browser remembers your last server address, list, playlist name and update. <button id="forget" class="link">Forget them</button></p>
 
 <p id="previewWarning" class="flag bad" hidden></p>
 
@@ -77,6 +78,12 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <div id="imdbPane">
 <p class="dim">On IMDb, open your list and choose Export. Then pick the downloaded CSV file here.</p>
 <input type="file" id="file" accept=".csv,text/csv" aria-label="IMDb CSV file">
+<div id="tmdbBox" hidden>
+<p id="tmdbWhy"></p>
+<label for="tmdbKey">TMDB API key</label><input type="password" id="tmdbKey" autocomplete="off">
+<p class="dim">Free, in your TMDB account settings under API. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+<button id="tmdbLoad">Look up episodes</button>
+</div>
 <details>
 <summary>How to pick seasons and episodes</summary>
 <p>Write it in the list item's description on IMDb. Other text around it is fine.</p>
@@ -156,6 +163,8 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <button id="check" class="alt" disabled>Check against server</button>
 <button id="build" disabled>Create playlist</button>
 <button id="restore" class="alt" hidden>Restore previous contents</button>
+<button id="missing" class="alt" hidden>Copy missing titles</button>
+<textarea id="missingText" rows="6" readonly aria-label="Missing titles" hidden></textarea>
 <div id="feedback">
 <progress id="bar" aria-label="Progress" hidden></progress>
 <div id="status" role="status"></div>
@@ -180,18 +189,19 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 
 <script>
 'use strict';
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
 const MDB_API = 'https://api.mdblist.com';
+const TMDB_API = 'https://api.themoviedb.org/3';
 const $ = id => document.getElementById(id);
-const S = {rows: [], conn: null, previous: null, busy: false, stop: false, secrets: [], mdbSecrets: [], source: 'none', log: [], playlists: [], cache: new Map()};
+const S = {rows: [], conn: null, previous: null, busy: false, stop: false, secrets: [], mdbSecrets: [], tmdbSecrets: [], source: 'none', log: [], playlists: [], cache: new Map()};
 
 /* ---------- debug log ---------- */
 function scrub(text) {
   let out = String(text);
-  for (const [value, label] of [[location.href, '<page>'], ...S.mdbSecrets, ...S.secrets]) if (value) out = out.split(value).join(label);
+  for (const [value, label] of [[location.href, '<page>'], ...S.mdbSecrets, ...S.tmdbSecrets, ...S.secrets]) if (value) out = out.split(value).join(label);
   return out;
 }
 function log(kind, message) {
@@ -301,7 +311,12 @@ function readList(text) {
     if (!/^tt\d+$/.test(row.tt)) row.kind = 'none';
     if (row.kind === 'show') Object.assign(row, readNote(note));
     else row.selection = row.kind === 'movie' ? 'movie' : '';
-    if (row.kind === 'none') { row.on = false; row.flags.push(`${row.type || 'This entry'} can't be added yet`); }
+    if (row.kind === 'none') {
+      row.on = false;
+      row.episode = type === 'tvepisode' && /^tt\d+$/.test(row.tt);
+      row.flags.push(row.episode ? 'Single episode: add a TMDB API key under step 1 to include it'
+        : `${row.type || 'This entry'} can't be added yet`);
+    }
     return row;
   });
 }
@@ -500,6 +515,79 @@ async function readMdbList(link, key) {
   return {name: lists[0].name || slug, expected, rows: await mdbRows(entries, key)};
 }
 
+/* ---------- TMDB ---------- */
+/* An IMDb export names a single episode but not its show or number. TMDB knows both. */
+async function tmdb(path, key, query = {}) {
+  // TMDB hands out a short "API key" and a long "read access token"; either works
+  const token = key.startsWith('eyJ');
+  const params = new URLSearchParams(query);
+  const shown = `TMDB GET ${path}`;
+  if (!token) params.set('api_key', key);
+  for (let attempt = 1; ; attempt++) {
+    if (S.stop) throw new Stopped();
+    lastRequest = Math.max(Date.now(), lastRequest + GAP_MS);
+    await sleep(lastRequest - Date.now());
+    let res, data = null;
+    try {
+      res = await fetch(`${TMDB_API}${path}?${params}`, {cache: 'no-store', credentials: 'omit',
+        headers: token ? {Authorization: 'Bearer ' + key} : {}, signal: AbortSignal.timeout(60000)});
+      data = await res.json().catch(() => null);
+    } catch (e) {
+      log('NET', `${shown} -> ${e.name}: ${e.message}`);
+      throw new Error(PREVIEW ? PREVIEW_HELP
+        : 'Could not read from TMDB. Check your connection. An ad or privacy blocker can also stop this.');
+    }
+    log('HTTP', `${shown} -> ${res.status}`);
+    if (res.status === 429 && attempt < 4) { await pause((Number(res.headers.get('Retry-After')) || 5) * 1000); continue; }
+    if (!res.ok || !data) {
+      const err = new Error(res.status === 401 ? 'TMDB rejected the API key.' : `TMDB answered ${res.status}.`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+}
+
+const waitingEpisodes = () => S.rows.filter(r => r.episode && r.kind === 'none');
+
+async function lookUpEpisodes(key) {
+  const rows = waitingEpisodes(), places = new Map(), shows = new Map();
+  let done = 0;
+  await inParallel(rows, async row => {
+    const found = await tmdb(`/find/${row.tt}`, key, {external_source: 'imdb_id'});
+    const e = (found.tv_episode_results || [])[0];
+    if (e && e.show_id > 0 && e.season_number >= 0 && e.episode_number > 0) places.set(row, e);
+    progress('Looking up episodes', ++done, rows.length);
+  });
+  done = 0;
+  const ids = [...new Set([...places.values()].map(e => e.show_id))];
+  await inParallel(ids, async id => {
+    try {
+      const show = await tmdb(`/tv/${id}`, key, {append_to_response: 'external_ids'});
+      const imdb = (show.external_ids || {}).imdb_id;
+      shows.set(id, {ref: /^tt\d+$/.test(imdb) ? imdb : `tmdb:${id}`, title: show.name});
+    } catch (e) {
+      if (e.status !== 404) throw e;
+      shows.set(id, {ref: `tmdb:${id}`});
+    }
+    progress('Looking up shows', ++done, ids.length);
+  });
+  // only now, so that a run that stops partway leaves every row as it was
+  for (const row of rows) {
+    const e = places.get(row);
+    if (!e) { row.flags = ['TMDB does not know this episode, so it is left out']; continue; }
+    const show = shows.get(e.show_id);
+    const title = e.name || row.title;
+    Object.assign(row, {kind: 'show', on: true, tt: show.ref, title: show.title || row.title,
+      selection: `${e.season_number}:${e.episode_number}`,
+      expect: {season: e.season_number, episode: e.episode_number, title},
+      note: [`S${e.season_number}E${e.episode_number} "${title}"`, row.note].filter(Boolean).join(' - '),
+      flags: show.ref.startsWith('tmdb:') ? ['No IMDb number, so the TMDB number is used'] : []});
+  }
+  for (const row of S.rows) delete row.count;
+  return places.size;
+}
+
 /* ---------- server ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let lastRequest = 0, heldUntil = 0;
@@ -613,7 +701,7 @@ function progress(label, done, total) {
   status(`${label}: ${done} of ${total}`);
   Object.assign($('bar'), {max: total, value: done, hidden: false});
 }
-const scrubKey = t => [S.conn && S.conn.key, ...S.mdbSecrets.map(x => x[0])]
+const scrubKey = t => [S.conn && S.conn.key, ...[...S.mdbSecrets, ...S.tmdbSecrets].map(x => x[0])]
   .reduce((out, key) => key ? out.split(key).join('<key>') : out, String(t));
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -634,6 +722,14 @@ function refresh() {
   $('stop').hidden = !S.busy;
   $('restore').hidden = !S.previous;
   $('restore').disabled = S.busy;
+  $('missing').hidden = !withProblems().length;
+  $('missing').disabled = S.busy;
+  $('missingText').hidden = true;
+  $('tmdbBox').hidden = S.source !== 'IMDb CSV' || !waitingEpisodes().length;
+  const waiting = waitingEpisodes().length;
+  $('tmdbWhy').textContent = `This list has ${waiting} single episode${waiting === 1 ? '' : 's'}. ` +
+    `To include ${waiting === 1 ? 'it' : 'them'}, add a TMDB API key.`;
+  for (const id of ['tmdbKey', 'tmdbLoad']) $(id).disabled = S.busy;
   for (const id of ['srcImdb', 'srcMdb', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
   $('connBadge').hidden = !S.conn;
   $('profileField').hidden = $('profile').options.length < 2;
@@ -704,6 +800,7 @@ function changed(...rows) {
   for (const row of S.rows) if (row.count !== undefined) { row.stale = true; paint(row); }
   rows.forEach(paint);
   summarise();
+  refresh();
 }
 
 function applyFilter() {
@@ -735,7 +832,7 @@ function summarise() {
 }
 
 /* Progress and messages show in the section whose button was pressed. */
-const PLACES = {'Load MDBList': 'listBox', Connect: 'serverBox', 'Quick Connect': 'serverBox', 'Look up': 'debug'};
+const PLACES = {'Load MDBList': 'listBox', 'Look up episodes': 'listBox', Connect: 'serverBox', 'Quick Connect': 'serverBox', 'Look up': 'debug'};
 const feedbackIn = id => $(id).append($('feedback'));
 
 async function run(label, job) {
@@ -775,6 +872,7 @@ $('file').onchange = async () => {
     const rows = readList(await file.text());
     log('STEP', `Read CSV: ${rows.length} rows, ${rows.filter(r => r.flags.length).length} with warnings`);
     status('');
+    S.csvIds = [...new Set(rows.map(r => r.tt).filter(Boolean))];
     showRows(rows, 'IMDb CSV');
     suggestName(nameForCsv() || $('name').dataset.default);
     remember({source: 'imdb'});
@@ -798,6 +896,16 @@ $('mdbLoad').onclick = () => run('Load MDBList', async () => {
     (list.expected && list.expected !== list.rows.length ? ` MDBList says it has ${list.expected}, so check the end of the list.` : ''),
     list.expected && list.expected !== list.rows.length ? '' : 'good');
 });
+$('tmdbLoad').onclick = () => run('Look up episodes', async () => {
+  const key = $('tmdbKey').value.trim();
+  if (!key) throw new Error('Enter your TMDB API key.');
+  S.tmdbSecrets = [[key, '<tmdb-key>']];
+  const total = waitingEpisodes().length;
+  const found = await lookUpEpisodes(key);
+  renderRows();
+  status(`Found ${found} of ${total} episode${total === 1 ? '' : 's'}.`, found === total ? 'good' : '');
+});
+$('tmdbKey').onkeydown = e => { if (e.key === 'Enter' && !$('tmdbLoad').disabled) $('tmdbLoad').click(); };
 $('onlyFlagged').onchange = applyFilter;
 $('find').oninput = applyFilter;
 $('allOn').onclick = () => tickShown(true);
@@ -926,6 +1034,7 @@ async function loadPlaylists(select) {
     ...S.playlists.map(p => el('option', {value: p.id}, `Update "${p.name}"`)));
   const same = S.playlists.filter(p => p.name === $('name').value.trim());
   $('target').value = select ?? (same.length === 1 ? same[0].id : '');
+  recallUndo();
 }
 $('profile').onchange = () => run('Change profile', async () => {
   S.conn.userId = $('profile').value; S.previous = null; S.cache.clear();
@@ -1168,7 +1277,8 @@ async function buildOne(plan, target, name) {
     const ok = confirm(`Replace everything in "${label}"?\n\nNow: ${before.length} items\nAfter: ${plan.ids.length} items` +
       warnings(plan));
     if (!ok) { status('Cancelled. Nothing was changed.'); return; }
-    S.previous = [{id: target, ids: before}];
+    // running the same update twice must not replace the undo with what is already there
+    if (!sameList(before, plan.ids)) setUndo([{id: target, name: label, at: Date.now(), ids: before}]);
     status('Updating...');
     await updatePlaylist(target, plan.ids);
     rememberName(label.replace(PART, ''));
@@ -1203,8 +1313,9 @@ async function buildParts(plan, base) {
       : `Create "${t.name}": ${t.ids.length} items`).join('\n') +
     warnings(plan));
   if (!ok) { status('Cancelled. Nothing was changed.'); return; }
-  const replaced = todo.filter(t => t.id).map(t => ({id: t.id, ids: t.before}));
-  S.previous = replaced.length ? replaced : null;
+  const replaced = todo.filter(t => t.id);
+  if (replaced.some(t => !sameList(t.before, t.ids)))
+    setUndo(replaced.map(t => ({id: t.id, name: t.name, at: Date.now(), ids: t.before})));
   const done = [];
   try {
     for (const t of todo) {
@@ -1242,16 +1353,19 @@ $('build').onclick = () => run('Build', async () => {
 });
 
 $('restore').onclick = () => run('Restore', async () => {
+  const names = named(S.previous.map(x => `"${x.name}"`));
+  if (!confirm(`Put back what the update of ${new Date(S.previous[0].at).toLocaleString()} replaced in ${names}?\n\nAnything changed since then will be lost.`))
+    return status('Cancelled. Nothing was changed.');
   for (const {id, ids} of S.previous) await updatePlaylist(id, ids);
   const what = S.previous.length === 1 ? `the previous ${S.previous[0].ids.length} items`
     : `the previous contents of ${S.previous.length} playlists`;
-  S.previous = null;
+  setUndo(null);
   status(`Put back ${what}.`, 'good');
 });
 
 /* ---------- remembered between visits ---------- */
 /* Only what is passed to remember() is stored in this browser. Never pass it a key or a sign-in. */
-const STORE = 'list-to-aiostreams';
+const STORE = 'list-to-aiostreams', UNDO = STORE + '-undo';
 let saved = {};
 try { saved = {...JSON.parse(localStorage.getItem(STORE))}; } catch {}
 function remember(values) {
@@ -1268,7 +1382,7 @@ function rememberServer(base, signin) {
 }
 /* A few of the list's IMDb numbers, to tell the same list (perhaps grown) from a different one. */
 function sample() {
-  const ids = [...new Set(S.rows.map(r => r.tt).filter(Boolean))];
+  const ids = S.csvIds;
   const step = Math.max(1, ids.length / 20);
   return Array.from({length: Math.min(20, ids.length)}, (_, i) => ids[Math.floor(i * step)]);
 }
@@ -1278,25 +1392,56 @@ function rememberName(name) {
 }
 /* The name used last time for this IMDb file, or nothing if it is a different list. */
 function nameForCsv() {
-  const last = saved.imdb, here = new Set(S.rows.map(r => r.tt));
+  const last = saved.imdb, here = new Set(S.csvIds);
   if (!last || !Array.isArray(last.ids) || !last.ids.length) return '';
   return last.ids.filter(id => here.has(id)).length * 2 > last.ids.length ? String(last.name || '') : '';
 }
+/* What an update replaced, kept so it can be undone after a reload. It holds item IDs only. */
+function setUndo(lists) {
+  S.previous = lists;
+  try {
+    if (!lists) return localStorage.removeItem(UNDO);
+    localStorage.setItem(UNDO, JSON.stringify({server: S.conn.base, lists}));
+    $('remembered').hidden = false;
+  } catch {}
+}
+/* Offered again only on the same server, and only while every playlist it names is still there. */
+function recallUndo() {
+  let undo;
+  try { undo = JSON.parse(localStorage.getItem(UNDO)); } catch {}
+  if (!S.previous && undo && undo.server === S.conn.base && Array.isArray(undo.lists) && undo.lists.length &&
+    undo.lists.every(l => S.playlists.some(p => p.id === l.id))) S.previous = undo.lists;
+}
+const hasUndo = () => { try { return !!localStorage.getItem(UNDO); } catch { return false; } };
 function applySaved() {
   if (saved.server) $('server').value = saved.server;
   if (saved.mdbUrl) $('mdbUrl').value = saved.mdbUrl;
   if (saved.source === 'mdb') $('srcMdb').checked = true;
   if (saved.signin === 'key') $('byKey').checked = true;
-  $('remembered').hidden = !Object.keys(saved).length;
+  $('remembered').hidden = !Object.keys(saved).length && !hasUndo();
   showPanes();
 }
 $('forget').onclick = () => {
-  try { localStorage.removeItem(STORE); } catch {}
+  try { localStorage.removeItem(STORE); localStorage.removeItem(UNDO); } catch {}
   saved = {};
   $('server').value = $('mdbUrl').value = '';
   disconnect();
   suggestName($('name').dataset.default);
   $('remembered').hidden = true;
+};
+
+/* ---------- missing titles ---------- */
+const withProblems = () => S.rows.filter(r => r.on && r.problems.length);
+$('missing').onclick = async () => {
+  feedbackIn('buildBox');
+  const rows = withProblems();
+  const text = rows.map(r => `${r.title} (${r.tt})${r.kind === 'show' ? ', ' + r.selection : ''}: ${r.problems.join('; ')}`).join('\n');
+  try { await navigator.clipboard.writeText(text); status(`Copied ${rows.length} title${rows.length === 1 ? '' : 's'}.`, 'good'); }
+  catch {
+    Object.assign($('missingText'), {value: text, hidden: false});
+    $('missingText').select();
+    status('Could not copy automatically. Copy the list from the box above.');
+  }
 };
 
 /* ---------- debugger ---------- */
