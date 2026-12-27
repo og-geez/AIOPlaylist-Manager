@@ -3,7 +3,8 @@
 Turn an MDBList, IMDb or AniList list, such as a watch order, into a playlist on your own
 AIOStreams or AIOMetadata server.
 
-**[Open the tool]([https://og-geez.github.io/List-to-AIOStreams-playlist/](https://og-geez.github.io/AIOPlaylist-Manager)**
+**[Open the tool](https://og-geez.github.io/List-to-AIOStreams-playlist/)**
+
 
 - Keeps the list's order, including single seasons and episodes.
 - Shows what will be added, and lets you edit it, before anything changes.
