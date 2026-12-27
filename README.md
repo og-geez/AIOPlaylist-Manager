@@ -167,7 +167,7 @@ Choose **My playlists** at the top, connect to your server and pick a playlist.
 For anything else, open **Debugger** at the bottom of the page and use **Copy
 report**. It removes your API keys, server address and profile names, but
 includes your list's titles and notes, so read it before posting it in an
-[issue](https://github.com/og-geez/List-to-AIOStreams-playlist/issues).
+[issue](https://github.com/og-geez/AIOPlaylist-Manager/issues).
 
 ## Limits
 
