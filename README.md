@@ -8,6 +8,7 @@ AIOStreams or AIOMetadata server.
 - Keeps the list's order, including single seasons and episodes.
 - Shows what will be added, and lets you edit it, before anything changes.
 - Updates the same playlist when your list grows.
+- Manages the playlists you have: reorder, sort, remove, rename and delete.
 - One HTML file with no backend. Nothing to install.
 
 **Status: early.** MDBList and IMDb imports, AIOStreams and AIOMetadata servers,
@@ -118,6 +119,21 @@ your public profile shows can be read.
   everything, and copies those rows with the reason.
 - **Stop** halts a run. If a new playlist is left partly filled, press **Update
   playlist** to finish it.
+
+## Managing playlists
+
+Choose **My playlists** at the top, connect to your server and pick a playlist.
+
+- **Move** an item with its arrows, by typing a new position, or by dragging its
+  title with a mouse. Ticked items can be moved to the top or bottom together.
+- **Sort** by title, release date, unwatched first, or reverse the order.
+- **Remove** ticked items, or tick everything you have watched first.
+- Moves, sorting and removals change nothing until you press **Save changes**,
+  and **Restore previous contents** undoes the last save.
+- **Rename** happens straight away. **Delete playlist** asks first and can't be
+  undone. Neither touches your films or shows.
+- An item your server has no details for at the moment shows as *Unknown item*
+  and stays in the playlist unless you remove it.
 
 ## Your keys and data
 

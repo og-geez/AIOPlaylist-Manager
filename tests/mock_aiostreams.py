@@ -22,7 +22,22 @@ def dashed(i):
 
 def playable(ids):
     ids = [i.replace('-', '') for i in ids]
-    return [i for i in ids if not (META and bytes.fromhex(i)[1] >> 4 == 1 and decode(i) in UNKNOWN_MOVIES)]
+    return [i for i in ids if not (META and bytes.fromhex(i)[1] >> 4 == 1 and decode(i) in UNKNOWN_MOVIES | FORGOTTEN)]
+
+
+FORGOTTEN = set()     # titles the server has since lost its details for, set by a test
+
+
+def details(item_id):
+    b, ref = bytes.fromhex(item_id), decode(item_id)
+    number = int(ref.split(':')[-1].lstrip('t'))
+    if b[1] >> 4 != 4:
+        return {'Id': dashed(item_id), 'PlaylistItemId': dashed(item_id), 'Name': 'Film %d' % number, 'Type': 'Movie',
+                'ProductionYear': 1990 + number % 30, 'UserData': {'Played': number % 2 == 0}}
+    season, episode = int.from_bytes(b[9:11], 'big'), int.from_bytes(b[11:13], 'big')
+    return {'Id': dashed(item_id), 'PlaylistItemId': dashed(item_id), 'Name': 'Title %d-%d' % (season, episode), 'Type': 'Episode',
+            'SeriesName': 'Show %s' % ref, 'ParentIndexNumber': season, 'IndexNumber': episode,
+            'PremiereDate': '%d-0%d-01T00:00:00Z' % (2000 + number % 30, season + 1), 'UserData': {'Played': episode == 1}}
 
 # show: {season: number of episodes}
 SHOWS = {
@@ -131,6 +146,9 @@ class Handler(BaseHTTPRequestHandler):
         COUNT['request'] += 1
         if '--throttle' in sys.argv and COUNT['request'] == 10:
             return self.send(429, {}, {'Retry-After': '1'})
+        if path == '/_forget':           # for tests only
+            FORGOTTEN.add(query['ref'])
+            return self.send(204)
         if path == '/_hits':             # for tests only: what was asked since last time
             seen = HITS[:]
             HITS.clear()
@@ -142,7 +160,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/Users':
             return self.send(200, [{'Id': 'a' * 32, 'Name': 'Owner'}, {'Id': 'b' * 32, 'Name': 'Kiddo'}])
         if path == '/Items' and query.get('includeitemtypes') == 'Playlist':
-            return self.send(200, {'Items': [{'Id': dashed(k), 'Name': v['name']} for k, v in PLAYLISTS.items()]})
+            return self.send(200, {'Items': [{'Id': dashed(k), 'Name': v['name'], 'ChildCount': len(v['items'])} for k, v in PLAYLISTS.items()]})
         if path == '/Items' and method == 'GET':
             out = []
             for i in query['ids'].split(','):
@@ -153,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
                 unknown = ref in ANIME_TYPES and ANIME_TYPES[ref] != media
                 out.append({'Id': dashed(i), 'Name': ref if unknown else 'A movie', 'Type': 'Movie'})
             return self.send(200, {'Items': out})
-        if method == 'DELETE':
+        if method == 'DELETE' and path.startswith('/Items/'):
             PLAYLISTS.pop(path.split('/')[-1].replace('-', ''), None)
             return self.send(204)
         match = re.match(r'/Shows/(\w+)/Episodes', path)
@@ -168,6 +186,14 @@ class Handler(BaseHTTPRequestHandler):
             new_id = '%032x' % COUNT['playlist']
             PLAYLISTS[new_id] = {'name': body['Name'], 'items': []}
             return self.send(200, {'Id': dashed(new_id)})
+        match = re.match(r'/Playlists/([\w-]+)/Items/([\w-]+)/Move/(\d+)$', path)
+        if match and match[1].replace('-', '') in PLAYLISTS:
+            held = PLAYLISTS[match[1].replace('-', '')]['items']
+            entry = match[2].replace('-', '')
+            if entry in held:
+                held.remove(entry)
+                held.insert(int(match[3]), entry)
+            return self.send(204)
         match = re.match(r'/Playlists/([\w-]+?)(/Items)?$', path)
         if match:
             match = (None, match[1].replace('-', ''), match[2])
@@ -177,8 +203,18 @@ class Handler(BaseHTTPRequestHandler):
                 playlist['items'] += [i for i in playable(query['ids'].split(',')) if i not in playlist['items']]
                 return self.send(204)
             if method == 'POST':
-                playlist['items'] = list(dict.fromkeys(playable(body['Ids'])))[:1000]
+                if 'Name' in body:
+                    playlist['name'] = body['Name']
+                if 'Ids' in body:
+                    playlist['items'] = list(dict.fromkeys(playable(body['Ids'])))[:1000]
                 return self.send(204)
+            if match[2] and method == 'DELETE':
+                gone = {i.replace('-', '') for i in query['entryids'].split(',')}
+                playlist['items'] = [i for i in playlist['items'] if i not in gone]
+                return self.send(204)
+            if match[2]:
+                shown = [details(i) for i in playlist['items'] if decode(i) not in FORGOTTEN]
+                return self.send(200, {'Items': shown, 'TotalRecordCount': len(playlist['items'])})
             return self.send(200, {'ItemIds': [dashed(i) for i in playlist['items']]})
         self.send(404, {'Message': 'unknown'})
 

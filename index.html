@@ -51,6 +51,14 @@ summary{cursor:pointer;font-weight:600}
 .tools label,.tools button{margin:0}
 progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 [hidden]{display:none!important}
+.tools select{width:auto;flex:1;min-width:180px}
+#mRows{list-style:none;padding:0;font-size:13px}
+#mRows li{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+#mRows .what{flex:1;min-width:0;overflow-wrap:anywhere;cursor:grab}
+#mRows .dim{font-size:12px}
+#mRows input.pos{width:46px;flex:none;padding:4px;text-align:center}
+#mRows button{margin:0;padding:4px 9px;flex:none}
+button.danger{color:var(--bad);border-color:var(--bad)}
 @media (max-width:600px){
 #rowTable thead{display:none}
 #rowTable tr{display:grid;grid-template-columns:28px 36px 1fr;border-bottom:1px solid var(--line)}
@@ -63,11 +71,16 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <body>
 <main>
 <h1>AIO Playlists <span class="dim" id="version"></span></h1>
-<p>Turn an IMDb, MDBList or AniList list into a playlist on your AIOStreams or AIOMetadata server.</p>
+<p>Turn an IMDb, MDBList or AniList list into a playlist on your AIOStreams or AIOMetadata server, or tidy up the playlists you have.</p>
 <p class="dim">Runs in your browser. Keys and sign-ins are never saved.</p>
 <p class="dim" id="remembered" hidden>This browser remembers your last server address, list, playlist name and update. <button id="forget" class="link">Forget them</button></p>
 
 <p id="previewWarning" class="flag bad" hidden></p>
+
+<div class="seg" role="radiogroup" aria-label="What to do">
+<label><input type="radio" name="mode" id="modeImport" checked><span>Import a list</span></label>
+<label><input type="radio" name="mode" id="modeManage"><span>My playlists</span></label>
+</div>
 
 <section id="listBox">
 <h2>1. Choose your list</h2>
@@ -125,7 +138,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 </div>
 </section>
 
-<section>
+<section id="previewSection">
 <h2>2. Check your list</h2>
 <p id="previewEmpty" class="dim">Your list appears here once it is loaded.</p>
 <div id="previewBox" hidden>
@@ -146,7 +159,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 </section>
 
 <section id="serverBox">
-<h2>3. Connect to your server<span id="connBadge" class="badge" hidden>&#10003; Connected</span></h2>
+<h2><span id="serverTitle">3. Connect to your server</span><span id="connBadge" class="badge" hidden>&#10003; Connected</span></h2>
 <label for="server">Server address</label><input type="text" id="server" placeholder="https://your-host" autocomplete="off">
 <label>Sign in with</label>
 <div class="seg" role="radiogroup" aria-label="Sign in with">
@@ -165,6 +178,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <p id="quickHow"></p>
 <p id="quickCode" style="font:600 32px/1.2 ui-monospace,monospace;letter-spacing:4px"></p>
 </div>
+<div id="profileField" hidden><label for="profile">Profile</label><select id="profile"></select></div>
 </section>
 
 <section id="buildBox">
@@ -172,7 +186,6 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <p id="need" class="dim"></p>
 <div id="after" hidden>
 <div class="row">
-<div id="profileField"><label for="profile">Profile</label><select id="profile"></select></div>
 <div><label for="target">Playlist</label><select id="target"></select></div>
 <div><label for="name">Name for a new playlist</label><input type="text" id="name" maxlength="200" value="My watch order" data-default="My watch order"></div>
 </div>
@@ -187,6 +200,46 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <progress id="bar" aria-label="Progress" hidden></progress>
 <div id="status" role="status"></div>
 <button id="stop" class="alt" hidden>Stop</button>
+</div>
+</section>
+
+<section id="manageBox" hidden>
+<h2>2. Your playlists</h2>
+<p id="mNeed" class="dim">Connect to your server (step 1) to see your playlists.</p>
+<div id="mAfter" hidden>
+<label for="mList">Playlist</label><select id="mList"></select>
+<div id="editor" hidden>
+<label for="mName">Name</label><input type="text" id="mName" maxlength="200">
+<button id="mRename" class="alt">Rename</button>
+<button id="mDelete" class="alt danger">Delete playlist</button>
+<p id="mSummary"></p>
+<div class="tools">
+<input type="search" id="mFind" placeholder="Search this playlist" aria-label="Search this playlist" autocomplete="off">
+<select id="mSort" aria-label="Sort">
+<option value="">Sort by...</option>
+<option value="title">Title, A to Z</option>
+<option value="oldest">Release date, oldest first</option>
+<option value="newest">Release date, newest first</option>
+<option value="unwatched">Unwatched first</option>
+<option value="reverse">Reverse the order</option>
+</select>
+</div>
+<div class="tools">
+<button id="mAll" class="alt">Tick shown</button>
+<button id="mNone" class="alt">Untick all</button>
+<button id="mWatched" class="alt">Tick watched</button>
+</div>
+<div class="tools">
+<button id="mTop" class="alt">Move to top</button>
+<button id="mBottom" class="alt">Move to bottom</button>
+<button id="mRemove" class="alt danger">Remove ticked</button>
+</div>
+<ol id="mRows" class="scroll"></ol>
+<p class="dim">Move a row with its arrows, by typing a new number, or by dragging its title. Nothing changes until you press Save changes.</p>
+<button id="mSave">Save changes</button>
+<button id="mReset" class="alt">Discard changes</button>
+</div>
+<button id="mUndo" class="alt" hidden>Restore previous contents</button>
 </div>
 </section>
 
@@ -207,7 +260,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 
 <script>
 'use strict';
-const VERSION = '0.12.1';
+const VERSION = '0.13.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -849,7 +902,13 @@ function refresh() {
   for (const id of ['tmdbKey', 'tmdbLoad']) $(id).disabled = S.busy;
   for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
   $('connBadge').hidden = !S.conn;
-  $('profileField').hidden = $('profile').options.length < 2;
+  $('profileField').hidden = !S.conn || $('profile').options.length < 2;
+  for (const id of ['modeImport', 'modeManage', 'mList', 'mUndo']) $(id).disabled = S.busy;
+  $('mNeed').hidden = !!S.conn;
+  $('mAfter').hidden = !S.conn;
+  $('mUndo').hidden = !S.previous;
+  $('editor').inert = S.busy;
+  editorState();
   const missing = [!S.rows.length && 'load a list (step 1)', !S.conn && 'connect to your server (step 3)'].filter(Boolean);
   const plan = outcome();
   $('build').textContent = plan.update ? 'Update playlist' : 'Create playlist';
@@ -953,7 +1012,7 @@ const PLACES = {'Load MDBList': 'listBox', 'Load AniList': 'listBox', 'Look up e
 const feedbackIn = id => $(id).append($('feedback'));
 
 async function run(label, job) {
-  feedbackIn(PLACES[label] || 'buildBox');
+  feedbackIn(PLACES[label] || (managing() ? 'manageBox' : 'buildBox'));
   status('');
   S.busy = true; S.stop = false; refresh();
   log('STEP', label);
@@ -1071,7 +1130,7 @@ for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey']) $(id).onch
 // a browser may bring the last choice back after a reload
 window.addEventListener('pageshow', showPanes);
 $('target').onchange = refresh;
-window.addEventListener('beforeunload', e => { if (S.busy) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (S.busy || dirty()) { e.preventDefault(); e.returnValue = ''; } });
 $('stop').onclick = () => { S.stop = true; status('Stopping after the current request...'); };
 
 /* A Quick Connect sign-in is ended when it is dropped, so it is not left open on the server. */
@@ -1084,7 +1143,7 @@ window.addEventListener('pagehide', () => { if (S.conn && S.conn.quick) disconne
 
 function disconnect() {
   signOut(S.conn);
-  S.conn = null; S.previous = null; S.cache.clear();
+  S.conn = null; S.previous = null; S.cache.clear(); closeEditor();
   $('after').hidden = true; refresh();
 }
 $('server').oninput = disconnect;
@@ -1178,15 +1237,19 @@ $('quick').onclick = () => run('Quick Connect', async () => {
 
 async function loadPlaylists(select) {
   const found = await call('GET', '/Items', {query: {IncludeItemTypes: 'Playlist'}});
-  S.playlists = found.Items.map(p => ({id: p.Id, name: p.Name}));
+  S.playlists = found.Items.map(p => ({id: p.Id, name: p.Name, count: p.ChildCount}));
   $('target').replaceChildren(el('option', {value: ''}, 'Create a new playlist'),
     ...S.playlists.map(p => el('option', {value: p.id}, `Update "${p.name}"`)));
   const same = S.playlists.filter(p => p.name === $('name').value.trim());
   $('target').value = select ?? (same.length === 1 ? same[0].id : '');
+  $('mList').replaceChildren(el('option', {value: ''}, S.playlists.length ? 'Choose a playlist' : 'You have no playlists yet'),
+    ...S.playlists.map(p => el('option', {value: p.id}, p.count === undefined ? p.name : `${p.name} (${p.count})`)));
+  if (S.edit && !S.playlists.some(p => p.id === S.edit.id)) closeEditor();
+  $('mList').value = S.edit ? S.edit.id : '';
   recallUndo();
 }
 $('profile').onchange = () => run('Change profile', async () => {
-  S.conn.userId = $('profile').value; S.previous = null; S.cache.clear();
+  S.conn.userId = $('profile').value; S.previous = null; S.cache.clear(); closeEditor();
   await loadPlaylists();
 });
 $('name').oninput = () => {
@@ -1528,10 +1591,11 @@ $('restore').onclick = () => run('Restore', async () => {
   const names = named(S.previous.map(x => `"${x.name}"`));
   if (!confirm(`Put back what the update of ${new Date(S.previous[0].at).toLocaleString()} replaced in ${names}?\n\nAnything changed since then will be lost.`))
     return status('Cancelled. Nothing was changed.');
-  for (const {id, ids} of S.previous) await updatePlaylist(id, ids);
+  for (const {id, ids, managed, moves} of S.previous) await (managed ? applyOrder(id, ids, moves) : updatePlaylist(id, ids));
   const what = S.previous.length === 1 ? `the previous ${S.previous[0].ids.length} items`
     : `the previous contents of ${S.previous.length} playlists`;
   setUndo(null);
+  if (S.edit) await openPlaylist(S.edit.id);
   status(`Put back ${what}.`, 'good');
 });
 
@@ -1622,6 +1686,247 @@ $('missing').onclick = async () => {
     status('Could not copy automatically. Copy the list from the box above.');
   }
 };
+
+/* ---------- playlist manager ---------- */
+/* S.edit is the open playlist: what the server held when it was read, and the list being worked on. */
+const managing = () => $('modeManage').checked;
+const dirty = () => !!S.edit && !sameList(S.edit.list.map(x => x.id), S.edit.before);
+const mayDiscard = () => !dirty() || confirm('Discard the changes you have not saved?');
+
+function entryOf(item) {
+  const episode = item.Type === 'Episode';
+  const year = item.ProductionYear || Number(String(item.PremiereDate || '').slice(0, 4)) || '';
+  const code = episode && item.IndexNumber != null ? `S${item.ParentIndexNumber ?? 1}E${item.IndexNumber}` : '';
+  const show = episode && item.SeriesName || '';
+  const played = !!item.UserData?.Played;
+  return {id: item.PlaylistItemId || item.Id, title: item.Name || '(no title)', show, played,
+    season: item.ParentIndexNumber || 0, number: item.IndexNumber || 0,
+    date: Date.parse(item.PremiereDate) || (year ? Date.UTC(year, 0) : 0),
+    sub: [show, code, year, played && 'watched'].filter(Boolean).join(' \u00b7 ')};
+}
+
+function closeEditor() {
+  S.edit = null;
+  renderEditor();
+}
+
+async function openPlaylist(id) {
+  closeEditor();
+  $('mFind').value = '';
+  status('Reading the playlist...');
+  const held = await itemsIn(id);
+  const listing = await call('GET', `/Playlists/${id}/Items`, {query: {Fields: 'ProviderIds,DateCreated'}});
+  const details = new Map(listing.Items.map(x => [x.PlaylistItemId || x.Id, x]));
+  // a server leaves out what it cannot describe at the moment; it is still in the playlist, so it is shown
+  const list = held.map(x => details.has(x) ? entryOf(details.get(x))
+    : {id: x, title: 'Unknown item', sub: 'Your server has no details for it right now', show: '', season: 0, number: 0,
+      date: 0, played: false, unknown: true});
+  const name = S.playlists.find(p => p.id === id)?.name || '';
+  S.edit = {id, name, before: held, list, picked: new Set(), unknown: list.some(x => x.unknown)};
+  $('mName').value = name;
+  $('mList').value = id;
+  renderEditor();
+  status('');
+}
+
+function editorState() {
+  const edit = S.edit;
+  if (!edit) return;
+  const removed = edit.before.length - edit.list.length;
+  const unknown = edit.list.filter(x => x.unknown).length;
+  $('mSummary').textContent = `${items(edit.list.length)}, ${edit.picked.size} ticked.` +
+    (unknown ? ` ${unknown} without details, kept unless you remove them.` : '') +
+    (dirty() ? ` Not saved yet${removed ? `: ${removed} removed` : ''}.` : '');
+  $('mSave').disabled = $('mReset').disabled = !dirty() || S.busy;
+  for (const id of ['mTop', 'mBottom', 'mRemove']) $(id).disabled = !edit.picked.size || S.busy;
+}
+
+function moveEntry(from, to) {
+  const [entry] = S.edit.list.splice(from, 1);
+  S.edit.list.splice(to, 0, entry);
+  renderEditor();
+}
+
+function entryRow(entry, at, shown, row) {
+  const edit = S.edit;
+  const tick = el('input', {type: 'checkbox', checked: edit.picked.has(entry.id)});
+  tick.setAttribute('aria-label', 'Select ' + entry.title);
+  tick.onchange = () => { edit.picked[tick.checked ? 'add' : 'delete'](entry.id); editorState(); };
+  const pos = el('input', {type: 'text', inputMode: 'numeric', className: 'pos', value: String(at + 1)});
+  pos.setAttribute('aria-label', 'Position of ' + entry.title);
+  pos.onchange = () => {
+    const n = parseInt(pos.value, 10);
+    if (n >= 1) moveEntry(at, Math.min(n, edit.list.length) - 1);
+    else pos.value = at + 1;
+  };
+  // past the neighbour that can be seen, which during a search may be far away
+  const arrow = (sign, label, neighbour) => {
+    const button = el('button', {className: 'alt', textContent: sign, disabled: !neighbour});
+    button.setAttribute('aria-label', `Move ${entry.title} ${label}`);
+    button.onclick = () => {
+      moveEntry(at, edit.list.indexOf(neighbour));
+      const moved = [...$('mRows').children].find(li => li.dataset.id === entry.id);
+      moved?.querySelector(`button[aria-label$=" ${label}"]:enabled`)?.focus();
+    };
+    return button;
+  };
+  const what = el('div', {className: 'what', draggable: true}, entry.title, el('div', {className: 'dim'}, entry.sub));
+  // only the title is draggable, as a draggable row stops the number box working in some browsers
+  what.ondragstart = e => { S.dragged = entry.id; e.dataTransfer.setData('text/plain', entry.title); };
+  what.ondragend = () => { S.dragged = null; };
+  const li = el('li', {}, tick, pos, what, arrow('\u25b2', 'up', shown[row - 1]), arrow('\u25bc', 'down', shown[row + 1]));
+  li.dataset.id = entry.id;
+  li.ondragover = e => e.preventDefault();
+  li.ondrop = e => {
+    e.preventDefault();
+    const from = edit.list.findIndex(x => x.id === S.dragged);
+    S.dragged = null;
+    if (from >= 0 && from !== at) moveEntry(from, at);
+  };
+  return li;
+}
+
+function renderEditor() {
+  const edit = S.edit;
+  $('editor').hidden = !edit;
+  if (!edit) return $('mRows').replaceChildren();
+  const find = $('mFind').value.trim().toLowerCase();
+  const shown = edit.list.filter(x => `${x.title} ${x.sub}`.toLowerCase().includes(find));
+  edit.shown = shown;
+  const place = new Map(edit.list.map((x, i) => [x.id, i]));
+  const top = $('mRows').scrollTop;
+  $('mRows').replaceChildren(...shown.map((x, i) => entryRow(x, place.get(x.id), shown, i)));
+  $('mRows').scrollTop = top;
+  editorState();
+}
+
+const byShow = (a, b) => (a.show || a.title).localeCompare(b.show || b.title) || a.season - b.season || a.number - b.number;
+const SORTS = {
+  title: byShow,
+  oldest: (a, b) => known(a.date, b.date, 1) || byShow(a, b),
+  newest: (a, b) => known(a.date, b.date, -1) || byShow(a, b),
+  unwatched: (a, b) => a.played - b.played
+};
+$('mSort').onchange = () => {
+  const by = $('mSort').value;
+  $('mSort').value = '';
+  if (by === 'reverse') S.edit.list.reverse();
+  else if (SORTS[by]) S.edit.list.sort((a, b) => !!a.unknown - !!b.unknown || SORTS[by](a, b));
+  renderEditor();
+};
+$('mFind').oninput = renderEditor;
+$('mAll').onclick = () => { for (const x of S.edit.shown) S.edit.picked.add(x.id); renderEditor(); };
+$('mNone').onclick = () => { S.edit.picked.clear(); renderEditor(); };
+$('mWatched').onclick = () => {
+  for (const x of S.edit.list) if (x.played) S.edit.picked.add(x.id);
+  renderEditor();
+  feedbackIn('manageBox');
+  const n = S.edit.list.filter(x => x.played).length;
+  status(n ? `Ticked ${n} watched.` : 'Your server marks nothing here as watched.');
+};
+function gather(toTop) {
+  const picked = S.edit.list.filter(x => S.edit.picked.has(x.id));
+  const rest = S.edit.list.filter(x => !S.edit.picked.has(x.id));
+  S.edit.list = toTop ? [...picked, ...rest] : [...rest, ...picked];
+  renderEditor();
+}
+$('mTop').onclick = () => gather(true);
+$('mBottom').onclick = () => gather(false);
+$('mRemove').onclick = () => {
+  S.edit.list = S.edit.list.filter(x => !S.edit.picked.has(x.id));
+  S.edit.picked.clear();
+  renderEditor();
+};
+
+/* Brings a playlist to exactly `want`. Removing and moving only change what the server already holds. Sending the whole
+   list anew is one request, but a server drops what it cannot describe, so that is used only when nothing is unknown. */
+async function applyOrder(id, want, unknown) {
+  const wanted = new Set(want);
+  const drop = (await itemsIn(id)).filter(x => !wanted.has(x));
+  for (let i = 0; i < drop.length; i += CHUNK)
+    await call('DELETE', `/Playlists/${id}/Items`, {query: {EntryIds: drop.slice(i, i + CHUNK).join(',')}});
+  let now = await itemsIn(id);
+  const there = new Set(now);
+  const add = want.filter(x => !there.has(x));
+  for (let i = 0; i < add.length; i += CHUNK)
+    await call('POST', `/Playlists/${id}/Items`, {query: {ids: add.slice(i, i + CHUNK).join(',')}});
+  if (add.length) now = await itemsIn(id);
+  if (!sameList(now, want)) {
+    if (!unknown) await call('POST', `/Playlists/${id}`, {body: {Ids: want}});
+    else for (let i = 0; i < want.length; i++) {
+      if (now[i] === want[i] || !now.includes(want[i])) continue;
+      await call('POST', `/Playlists/${id}/Items/${want[i]}/Move/${i}`);
+      now.splice(now.indexOf(want[i]), 1);
+      now.splice(i, 0, want[i]);
+      progress('Moving', i + 1, want.length);
+    }
+  }
+  compare(await itemsIn(id), want);
+}
+
+$('mList').onchange = () => {
+  const id = $('mList').value;
+  if (!mayDiscard()) { $('mList').value = S.edit.id; return; }
+  if (!id) { closeEditor(); refresh(); return; }
+  run('Open playlist', () => openPlaylist(id));
+};
+$('mReset').onclick = () => run('Reload playlist', () => openPlaylist(S.edit.id));
+$('mSave').onclick = () => run('Save playlist', async () => {
+  const {id, name, before, list, unknown} = S.edit;
+  const want = list.map(x => x.id);
+  if (!sameList(await itemsIn(id), before))
+    throw new Error('This playlist was changed somewhere else since you opened it. Press "Discard changes" to read it again.');
+  const removed = before.length - want.length;
+  if (removed && !confirm(`Save "${name}" and remove ${items(removed)} from it?`)) return status('Cancelled. Nothing was changed.');
+  setUndo([{id, name, at: Date.now(), ids: before, managed: true, moves: unknown}]);
+  status('Saving...');
+  try { await applyOrder(id, want, unknown); }
+  catch (e) {
+    e.message += ' Press "Restore previous contents" to put the playlist back.';
+    throw e;
+  }
+  await loadPlaylists();
+  await openPlaylist(id);
+  status(`Saved "${name}" and checked its order. ${items(want.length)}.`, 'good');
+});
+$('mRename').onclick = () => run('Rename playlist', async () => {
+  const {id} = S.edit, name = $('mName').value.trim();
+  if (!name) throw new Error('Give the playlist a name.');
+  await call('POST', `/Playlists/${id}`, {body: {Name: name}});
+  await loadPlaylists();
+  S.edit.name = S.playlists.find(p => p.id === id)?.name || '';
+  if (S.edit.name !== name) throw new Error('The server did not take the new name.');
+  status(`Renamed to "${name}".`, 'good');
+});
+$('mDelete').onclick = () => run('Delete playlist', async () => {
+  const {id, name, before} = S.edit;
+  if (!confirm(`Delete the playlist "${name}" with its ${items(before.length)}?\n\nThis can't be undone. ` +
+    'Your films and shows are not touched.')) return status('Cancelled. Nothing was changed.');
+  await call('DELETE', `/Items/${id}`);
+  if (S.previous?.some(x => x.id === id)) setUndo(null);
+  closeEditor();
+  await loadPlaylists();
+  if (S.playlists.some(p => p.id === id)) throw new Error('The server did not delete the playlist.');
+  status(`Deleted "${name}".`, 'good');
+});
+$('mUndo').onclick = () => { if (mayDiscard()) $('restore').onclick(); };
+
+function showMode() {
+  const manage = managing();
+  for (const id of ['listBox', 'previewSection', 'buildBox']) $(id).hidden = manage;
+  $('manageBox').hidden = !manage;
+  $('serverTitle').textContent = `${manage ? 1 : 3}. Connect to your server`;
+}
+for (const id of ['modeImport', 'modeManage']) $(id).onchange = () => {
+  showMode();
+  if (!managing() || !S.conn) return refresh();
+  // the playlists may have changed since, here or in another app
+  run('Read playlists', async () => {
+    await loadPlaylists($('target').value);
+    if (S.edit && !dirty()) await openPlaylist(S.edit.id);
+  });
+};
+window.addEventListener('pageshow', showMode);
 
 /* ---------- debugger ---------- */
 function logSeasons(episodes) {
