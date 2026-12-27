@@ -74,7 +74,28 @@ run(async () => {
   await t.browser.close();
 
   for (const [server, flag, path] of [['AIOStreams', '--quick', ''], ['AIOMetadata', '--aiometadata', '/jellyfin/test-user']]) await builds(server, flag, path);
+  await heldBack();
 });
+
+/* A server can call an OVA or special unaired only because it has no date for it. AniList knows it is over. */
+async function heldBack() {
+  const server = await serve('mock_aiostreams.py', '--quick');
+  const t = await open(), {page} = t;
+  const entries = [entry(109, 'Finished Special', 2014, 'SPECIAL'), entry(110, 'Running Show', 2015, 'TV', 'RELEASING')];
+  await page.route('https://graphql.anilist.co/**', route => route.fulfill({status: 200, contentType: 'application/json',
+    headers: {'Access-Control-Allow-Origin': '*'}, body: JSON.stringify({data: {MediaListCollection: {lists: [list('Watching', 'CURRENT', entries)]}}})}));
+  await page.fill('#server', server.url);
+  await page.click('#quick');
+  await t.done();
+  await page.check('#srcAni', {force: true});
+  await page.fill('#aniUser', 'Viewer');
+  await t.click('#aniLoad');
+  const built = await t.click('#build');
+  const held = (await t.playlists())[0].ids.map(id => parseInt(id.slice(6, 18), 16));
+  ok(built.startsWith('Created') && String(held) === '109', 'a finished entry with no air date is added: ' + held);
+  ok(await page.evaluate(() => S.rows[1].problems.join()) === 'No aired episodes found', 'a running one is left out');
+  await t.browser.close();
+}
 
 /* 101 is a series to the addon, 102 anime; films 103 and 104 likewise. 105 is only specials, 106 comes back
    with two seasons, and there is nothing on 107 or the film 108. */

@@ -18,6 +18,7 @@ npm test
 | `imdb.test.js` | CSV import, check, create, update, restore, report redaction, errors |
 | `long-lists.test.js` | splitting into parts, Stop, partial failures, the preview table |
 | `mdblist.test.js` | MDBList import, rank order, no CORS preflight |
+| `prompts.test.js` | the page's own confirmation box: Cancel, Escape and the yes button, on a phone-sized screen |
 | `preview.test.js` | the warning shown inside app previews |
 | `remember.test.js` | what is kept between visits, and that keys never are |
 | `episodes.test.js` | single IMDb episodes, undo after a reload, copying missing titles |

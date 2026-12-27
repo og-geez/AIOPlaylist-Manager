@@ -59,6 +59,9 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 #mRows input.pos{width:46px;flex:none;padding:4px;text-align:center}
 #mRows button{margin:0;padding:4px 9px;flex:none}
 button.danger{color:var(--bad);border-color:var(--bad)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:16px;width:min(440px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+#askText{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
 @media (max-width:600px){
 #rowTable thead{display:none}
 #rowTable tr{display:grid;grid-template-columns:28px 36px 1fr;border-bottom:1px solid var(--line)}
@@ -258,9 +261,17 @@ button.danger{color:var(--bad);border-color:var(--bad)}
 </section>
 </main>
 
+<dialog id="ask" aria-labelledby="askText">
+<form method="dialog">
+<p id="askText"></p>
+<button id="askOk" value="yes">OK</button>
+<button id="askNo" value="no" class="alt" autofocus>Cancel</button>
+</form>
+</dialog>
+
 <script>
 'use strict';
-const VERSION = '0.13.0';
+const VERSION = '0.13.1';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -284,6 +295,17 @@ function log(kind, message) {
 }
 window.addEventListener('error', e => log('CRASH', `${e.message} (line ${e.lineno})`));
 window.addEventListener('unhandledrejection', e => log('CRASH', e.reason && e.reason.stack || e.reason));
+
+/* ---------- questions ---------- */
+/* The page asks for itself: a viewer inside another app can answer window.confirm() "no" without showing it. */
+function ask(question, yes) {
+  const box = $('ask');
+  $('askText').textContent = question;
+  $('askOk').textContent = yes;
+  box.returnValue = '';
+  box.showModal();
+  return new Promise(done => box.addEventListener('close', () => done(box.returnValue === 'yes'), {once: true}));
+}
 
 /* ---------- CSV and notes ---------- */
 function parseCSV(text) {
@@ -649,7 +671,7 @@ function aniRows(list) {
     return {tt: `anilist:${e.mediaId}`, title, type: ANI_FORMATS[m.format] || 'Anime',
       note: [year, m.title.romaji !== title && m.title.romaji].filter(Boolean).join(' \u00b7 '),
       kind, selection: kind === 'movie' ? 'movie' : 'all',
-      on: !unreleased, flags: unreleased ? ['Not released yet'] : [], problems: [], ids: [],
+      on: !unreleased, finished: m.status === 'FINISHED', flags: unreleased ? ['Not released yet'] : [], problems: [], ids: [],
       by: {when: year ? year * 10000 + (month || 12) * 100 + (day || 31) : 0, score: e.score || 0, added: e.createdAt || 0, id: e.mediaId}};
   });
 }
@@ -1279,9 +1301,11 @@ async function episodesOf(tt) {
   return list;
 }
 
-/* entry: the row is one AniList entry, which may be nothing but specials, filed as season 0. */
-function pickEpisodes(all, wanted, entry) {
+/* entry: the row is one AniList entry, which may be nothing but specials, filed as season 0.
+   finished: AniList says it is over, so a server that calls all of it unaired (often an OVA with no air date) is wrong. */
+function pickEpisodes(all, wanted, entry, finished) {
   const ids = [], problems = [];
+  if (finished && all.every(x => x.unaired)) all = all.map(x => ({...x, unaired: false}));
   if (!wanted) {
     const regular = all.filter(x => x.s > 0);
     const pool = entry && !regular.length ? all : regular;
@@ -1406,7 +1430,7 @@ async function resolveAll() {
       row.problems.push(`Skipped: your server answered ${failed.get(row.tt)} for this show`);
     } else {
       const all = episodes.get(row.tt);
-      const picked = pickEpisodes(all, row.wanted, row.tt.startsWith('anilist:'));
+      const picked = pickEpisodes(all, row.wanted, row.tt.startsWith('anilist:'), row.finished);
       ids = picked.ids;
       row.problems.push(...(all.length ? picked.problems : ['Your server has no episode list for this show']));
       const unchanged = row.expect && row.selection === `${row.expect.season}:${row.expect.episode}`;
@@ -1509,8 +1533,8 @@ async function buildOne(plan, target, name) {
   if (target) {
     const before = await itemsIn(target);
     const label = S.playlists.find(p => p.id === target).name;
-    const ok = confirm(`Replace everything in "${label}"?\n\nNow: ${before.length} items\nAfter: ${plan.ids.length} items` +
-      warnings(plan));
+    const ok = await ask(`Replace everything in "${label}"?\n\nNow: ${before.length} items\nAfter: ${plan.ids.length} items` +
+      warnings(plan), 'Replace');
     if (!ok) { status('Cancelled. Nothing was changed.'); return; }
     // running the same update twice must not replace the undo with what is already there
     if (!sameList(before, plan.ids)) setUndo([{id: target, name: label, at: Date.now(), ids: before}]);
@@ -1520,7 +1544,7 @@ async function buildOne(plan, target, name) {
     status(`Updated "${label}". ${items(plan.ids.length)}.${problemText(plan)}${leftovers(label.replace(PART, ''), 0, target)}`, 'good');
   } else {
     if (!name) throw new Error('Give the playlist a name.');
-    if (S.playlists.some(p => p.name === name) && !confirm(`You already have "${name}". Create a second one?`)) {
+    if (S.playlists.some(p => p.name === name) && !await ask(`You already have "${name}". Create a second one?`, 'Create')) {
       status('Cancelled. Nothing was changed.'); return;
     }
     const id = await createPlaylist(name, plan.ids);
@@ -1543,10 +1567,10 @@ async function buildParts(plan, base) {
   const intro = todo.length > 1
     ? `This is ${plan.ids.length} items and a playlist holds ${LIMIT}, so it goes into ${todo.length} playlists:`
     : `This list was saved in parts before. At ${plan.ids.length} items it now fits in the first one:`;
-  const ok = confirm(`${intro}\n\n` +
+  const ok = await ask(`${intro}\n\n` +
     todo.map(t => t.id ? `Replace "${t.name}": ${t.before.length} items now, ${t.ids.length} after`
       : `Create "${t.name}": ${t.ids.length} items`).join('\n') +
-    warnings(plan));
+    warnings(plan), 'Save');
   if (!ok) { status('Cancelled. Nothing was changed.'); return; }
   const replaced = todo.filter(t => t.id);
   if (replaced.some(t => !sameList(t.before, t.ids)))
@@ -1589,7 +1613,7 @@ $('build').onclick = () => run('Build', async () => {
 
 $('restore').onclick = () => run('Restore', async () => {
   const names = named(S.previous.map(x => `"${x.name}"`));
-  if (!confirm(`Put back what the update of ${new Date(S.previous[0].at).toLocaleString()} replaced in ${names}?\n\nAnything changed since then will be lost.`))
+  if (!await ask(`Put back what the update of ${new Date(S.previous[0].at).toLocaleString()} replaced in ${names}?\n\nAnything changed since then will be lost.`, 'Put back'))
     return status('Cancelled. Nothing was changed.');
   for (const {id, ids, managed, moves} of S.previous) await (managed ? applyOrder(id, ids, moves) : updatePlaylist(id, ids));
   const what = S.previous.length === 1 ? `the previous ${S.previous[0].ids.length} items`
@@ -1691,7 +1715,7 @@ $('missing').onclick = async () => {
 /* S.edit is the open playlist: what the server held when it was read, and the list being worked on. */
 const managing = () => $('modeManage').checked;
 const dirty = () => !!S.edit && !sameList(S.edit.list.map(x => x.id), S.edit.before);
-const mayDiscard = () => !dirty() || confirm('Discard the changes you have not saved?');
+const mayDiscard = async () => !dirty() || ask('Discard the changes you have not saved?', 'Discard');
 
 function entryOf(item) {
   const episode = item.Type === 'Episode';
@@ -1864,9 +1888,9 @@ async function applyOrder(id, want, unknown) {
   compare(await itemsIn(id), want);
 }
 
-$('mList').onchange = () => {
+$('mList').onchange = async () => {
   const id = $('mList').value;
-  if (!mayDiscard()) { $('mList').value = S.edit.id; return; }
+  if (!await mayDiscard()) { $('mList').value = S.edit.id; return; }
   if (!id) { closeEditor(); refresh(); return; }
   run('Open playlist', () => openPlaylist(id));
 };
@@ -1877,7 +1901,7 @@ $('mSave').onclick = () => run('Save playlist', async () => {
   if (!sameList(await itemsIn(id), before))
     throw new Error('This playlist was changed somewhere else since you opened it. Press "Discard changes" to read it again.');
   const removed = before.length - want.length;
-  if (removed && !confirm(`Save "${name}" and remove ${items(removed)} from it?`)) return status('Cancelled. Nothing was changed.');
+  if (removed && !await ask(`Save "${name}" and remove ${items(removed)} from it?`, 'Save')) return status('Cancelled. Nothing was changed.');
   setUndo([{id, name, at: Date.now(), ids: before, managed: true, moves: unknown}]);
   status('Saving...');
   try { await applyOrder(id, want, unknown); }
@@ -1900,8 +1924,8 @@ $('mRename').onclick = () => run('Rename playlist', async () => {
 });
 $('mDelete').onclick = () => run('Delete playlist', async () => {
   const {id, name, before} = S.edit;
-  if (!confirm(`Delete the playlist "${name}" with its ${items(before.length)}?\n\nThis can't be undone. ` +
-    'Your films and shows are not touched.')) return status('Cancelled. Nothing was changed.');
+  if (!await ask(`Delete the playlist "${name}" with its ${items(before.length)}?\n\nThis can't be undone. ` +
+    'Your films and shows are not touched.', 'Delete')) return status('Cancelled. Nothing was changed.');
   await call('DELETE', `/Items/${id}`);
   if (S.previous?.some(x => x.id === id)) setUndo(null);
   closeEditor();
@@ -1909,7 +1933,7 @@ $('mDelete').onclick = () => run('Delete playlist', async () => {
   if (S.playlists.some(p => p.id === id)) throw new Error('The server did not delete the playlist.');
   status(`Deleted "${name}".`, 'good');
 });
-$('mUndo').onclick = () => { if (mayDiscard()) $('restore').onclick(); };
+$('mUndo').onclick = async () => { if (await mayDiscard()) $('restore').onclick(); };
 
 function showMode() {
   const manage = managing();

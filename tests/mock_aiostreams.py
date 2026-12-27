@@ -53,10 +53,13 @@ SHOWS = {
     'anilist:102': {1: 2},               # its addon calls it anime
     'anilist:105': {0: 2},               # only specials
     'anilist:106': {0: 1, 1: 2, 2: 2},   # the addon gives a whole franchise
+    'anilist:109': {0: 1},               # a finished special with no air date
+    'anilist:110': {1: 1},               # the same, but AniList says it is still running
 }
 # the type byte each AniList number answers to
 ANIME_TYPES = {'anilist:101': 2, 'anilist:102': 3, 'anilist:103': 1, 'anilist:104': 3,
-               'anilist:105': 2, 'anilist:106': 2, 'anilist:107': 0, 'anilist:108': 0}
+               'anilist:105': 2, 'anilist:106': 2, 'anilist:107': 0, 'anilist:108': 0,
+               'anilist:109': 2, 'anilist:110': 2}
 UNKNOWN_MOVIES = {'tt0000086'}
 ERRORS = {'tt9300001': 404, 'tt9300002': 500}
 
@@ -86,6 +89,9 @@ def episodes(ref):
             out.append({'Id': dashed(episode_id(ref, season, e)), 'Name': 'Title %d-%d' % (season, e),
                         'ParentIndexNumber': season, 'IndexNumber': e, 'LocationType': 'FileSystem',
                         'PremiereDate': '2099-01-01T00:00:00Z' if unaired else '2020-01-01T00:00:00Z'})
+            if ref in ('anilist:109', 'anilist:110'):   # as a server sends an episode it has no date for
+                del out[-1]['PremiereDate']
+                out[-1]['LocationType'] = 'Virtual'
     return out
 
 

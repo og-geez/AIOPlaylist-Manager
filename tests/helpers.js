@@ -42,17 +42,28 @@ function csv(rows) {
 }
 
 /* Opens the page and returns the things every test needs. */
-async function open({file = APP, viewport = {width: 1000, height: 900}} = {}) {
+async function open({file = APP, viewport = {width: 1000, height: 900}, answers = true} = {}) {
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport});
   const t = {browser, page, errors: [], dialogs: [], answer: true};
   page.on('pageerror', e => t.errors.push(e.message));
-  page.on('dialog', d => {
-    t.dialogs.push(d.message());
-    return t.answer || d.type() === 'beforeunload' ? d.accept() : d.dismiss();
-  });
+  page.on('dialog', d => d.accept());   // leaving the page
+  // as inside another app's viewer, where window.confirm() says no without showing anything
+  await page.addInitScript(() => { window.confirm = () => false; });
+  if (answers) {
+    // the page's own questions are answered with t.answer
+    await page.exposeFunction('answerAsk', question => { t.dialogs.push(question); return t.answer; });
+    await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+      const box = document.getElementById('ask');
+      new MutationObserver(async () => {
+        if (!box.open) return;
+        const yes = await window.answerAsk(document.getElementById('askText').textContent);
+        document.getElementById(yes ? 'askOk' : 'askNo').click();
+      }).observe(box, {attributes: true, attributeFilter: ['open']});
+    }));
+  }
   t.done = async () => {
-    await page.waitForFunction(() => !S.busy, null, {timeout: 120000});
+    await page.waitForFunction(() => !S.busy && !document.getElementById('ask').open, null, {timeout: 120000});
     return page.textContent('#status');
   };
   t.click = async selector => { await page.click(selector); return t.done(); };
