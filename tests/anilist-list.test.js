@@ -1,8 +1,8 @@
-// Reading an AniList list by username. AniList is answered from here; every title is made up.
+// Reading an AniList list by username and making a playlist from it. AniList is answered from here; every title is made up.
 const {ok, serve, csv, open, run} = require('./helpers');
 
-const entry = (mediaId, english, year, format = 'TV', status = 'FINISHED') =>
-  ({mediaId, media: {format, status, title: {english, romaji: english ? `${english} romaji` : `Romaji ${mediaId}`}, startDate: {year, month: 1, day: 1}}});
+const entry = (mediaId, english, year, format = 'TV', status = 'FINISHED', score = 0, createdAt = 0) =>
+  ({mediaId, score, createdAt, media: {format, status, title: {english, romaji: english ? `${english} romaji` : `Romaji ${mediaId}`}, startDate: {year, month: 1, day: 1}}});
 const list = (name, status, entries, isCustomList = false) => ({name, status, isCustomList, entries});
 const LISTS = [
   list('Favourite films', null, [entry(3, 'A Film', 2016, 'MOVIE')], true),
@@ -40,8 +40,6 @@ run(async () => {
     '["Watching (5)","Completed (1)","Favourite films (1)"]', 'standard lists first, empty ones left out');
   ok(await rows() === 'anilist:4 show on, anilist:3 movie on, anilist:2 show on, anilist:5 show off', 'oldest first: ' + await rows());
   ok((await page.textContent('#rows')).includes('Romaji 4') && (await page.textContent('#rows')).includes('Not released yet'), 'titles and flags');
-  ok(await page.isDisabled('#build') && await page.isDisabled('#check') && (await page.textContent('#need')).includes("isn't ready yet"),
-    'no playlist from AniList yet');
   await t.shot('anilist.png');
 
   await page.selectOption('#aniList', {label: 'Completed (1)'});
@@ -74,4 +72,71 @@ run(async () => {
   await t.shot('anilist-phone.png');
   ok(!t.errors.length, 'no script errors ' + t.errors);
   await t.browser.close();
+
+  for (const [server, flag, path] of [['AIOStreams', '--quick', ''], ['AIOMetadata', '--aiometadata', '/jellyfin/test-user']]) await builds(server, flag, path);
 });
+
+/* 101 is a series to the addon, 102 anime; films 103 and 104 likewise. 105 is only specials, 106 comes back
+   with two seasons, and there is nothing on 107 or the film 108. */
+const WATCH = [list('Watching', 'CURRENT', [
+  entry(101, 'Series Show', 2010, 'TV', 'FINISHED', 50, 300), entry(102, 'Anime Show', 2011, 'TV', 'FINISHED', 90, 100),
+  entry(103, 'Film One', 2012, 'MOVIE', 'FINISHED', 0, 500), entry(104, 'Film Two', 2013, 'MOVIE', 'FINISHED', 70, 200),
+  entry(105, 'Specials', 2014, 'SPECIAL', 'FINISHED', 0, 400), entry(106, 'Franchise', 2015, 'TV', 'FINISHED', 0, 600),
+  entry(107, 'Unknown Show', 2016), entry(108, 'Unknown Film', 2017, 'MOVIE'),
+]), list('Planning', 'PLANNING', [entry(101, 'Series Show', 2010)])];
+
+async function builds(name, flag, path) {
+  const server = await serve('mock_aiostreams.py', flag);
+  const t = await open(), {page} = t;
+  await page.route('https://graphql.anilist.co/**', route => route.fulfill({status: 200, contentType: 'application/json',
+    headers: {'Access-Control-Allow-Origin': '*'}, body: JSON.stringify({data: {MediaListCollection: {lists: WATCH}}})}));
+  await page.fill('#server', server.url + path);
+  await page.click('#quick');
+  await t.done();
+  await page.check('#srcAni', {force: true});
+  const load = async () => { await page.fill('#aniUser', 'Viewer'); return t.click('#aniLoad'); };
+  await load();
+  ok(await page.inputValue('#name') === 'AniList Watching' && await page.isEnabled('#build'), name + ' named after the list');
+
+  // the made-up numbers inside what a playlist holds, one per item
+  const held = async () => (await t.playlists())[0].ids.map(id => parseInt(id.slice(6, 18), 16));
+  const problems = () => page.evaluate(() => S.rows.filter(r => r.problems.length).map(r => r.tt.slice(8) + ': ' + r.problems.join()).join(' / '));
+  const checked = await t.click('#check');
+  ok(checked.startsWith('13 items ready'), name + ' check: ' + checked);
+  const said = await problems();
+  ok(/^106: Check this one: your server gave 2 seasons[^/]* \/ 107: Your server has no episode list[^/]* \/ 108: No metadata/.test(said),
+    name + ' problems: ' + said);
+  const built = await t.click('#build');
+  ok(built.startsWith('Created "AniList Watching"') && String(await held()) === '101,101,101,102,102,103,104,105,105,106,106,106,106',
+    name + ' created, oldest first: ' + await held());
+
+  await page.locator('#rows tr').nth(5).locator('input[type=checkbox]').uncheck();
+  await page.selectOption('#aniOrder', 'score');
+  ok(await page.evaluate(() => S.rows.map(r => r.tt.slice(8) + (r.on ? '' : '-')).join()) === '102,104,101,103,105,106-,107,108',
+    name + ' score order keeps the tick');
+  const updated = await t.click('#build');
+  ok(updated.startsWith('Updated') && String(await held()) === '102,102,104,101,101,101,103,105,105', name + ' updated: ' + await held());
+  for (const [order, expected] of [['newest', '108,107,106,105,104,103,102,101'], ['title', '102,103,104,106,101,105,108,107'],
+    ['added', '102,104,101,105,103,106,107,108']]) {
+    await page.selectOption('#aniOrder', order);
+    const got = await page.evaluate(() => S.rows.map(r => r.tt.slice(8)).join());
+    ok(got === expected, `${name} ${order}: ${got}`);
+  }
+
+  await page.fill('#name', 'My anime');
+  await t.click('#build');
+  await page.selectOption('#aniList', {label: 'Planning (1)'});
+  ok(await page.inputValue('#name') === 'AniList Planning', name + ' each list has its own name');
+  await page.selectOption('#aniList', {label: 'Watching (8)'});
+  ok(await page.inputValue('#name') === 'My anime', name + ' the name used comes back');
+
+  await page.reload();
+  await page.check('#byQuick', {force: true});
+  await page.click('#quick');
+  await t.done();
+  await load();
+  ok(await page.inputValue('#aniOrder') === 'added' && await page.inputValue('#name') === 'My anime' &&
+    (await page.textContent('#build')) === 'Update playlist', name + ' order, list and name remembered');
+  ok(!t.errors.length, name + ' no script errors ' + t.errors);
+  await t.browser.close();
+}

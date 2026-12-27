@@ -1,6 +1,6 @@
 # List to AIOStreams playlist
 
-Turn an MDBList or IMDb list, such as a watch order, into a playlist on your own
+Turn an MDBList, IMDb or AniList list, such as a watch order, into a playlist on your own
 AIOStreams or AIOMetadata server.
 
 **[Open the tool](https://og-geez.github.io/List-to-AIOStreams-playlist/)**
@@ -11,15 +11,15 @@ AIOStreams or AIOMetadata server.
 - One HTML file with no backend. Nothing to install.
 
 **Status: early.** MDBList and IMDb imports, AIOStreams and AIOMetadata servers,
-and Quick Connect on both have all worked with real data. That is still only a
-few setups, so please report problems.
+and Quick Connect on both have all worked with real data. AniList is the newest
+part. That is still only a few setups, so please report problems.
 
 ## What you need
 
 - An AIOStreams or AIOMetadata server with its Jellyfin API turned on. A regular
   Jellyfin server is not supported.
-- A list: an MDBList link and your free MDBList API key, or a CSV exported from
-  IMDb.
+- A list: an MDBList link and your free MDBList API key, a CSV exported from
+  IMDb, or your AniList username.
 
 ## Quick start
 
@@ -29,6 +29,7 @@ few setups, so please report problems.
 2. **Load your list.**
    - **IMDb file:** open your list on IMDb, choose **Export**, and pick the CSV.
    - **MDBList link:** paste the list link and your API key, then **Load list**.
+   - **AniList:** type your username, then **Load lists** ([details](#anilist-lists)).
 3. **Check your list.** Untick anything you don't want, and change which
    seasons or episodes a show adds in the **Episodes** column (`all`, `2`,
    `1:1-7 2:3`).
@@ -92,12 +93,18 @@ every aired episode unless you change its selection.
 
 ## AniList lists
 
-Preview only for now: making a playlist from an AniList list isn't ready yet.
+Choose **AniList**, type your username (or paste your profile link) and pick one
+of your lists, including custom ones. No key or sign-in is needed, but only what
+your public profile shows can be read.
 
-Choose **AniList**, type your username (or paste your profile link) and pick
-one of your lists, including custom ones. No key or sign-in is needed, but only
-what your public profile shows can be read. Titles are shown oldest release
-first, and ones that are not released yet start unticked.
+- **Order:** release date (oldest or newest first), title, your score, or the
+  date you added it.
+- **Matching:** your server is asked for each AniList number directly, so your
+  metadata addon has to understand them. Each entry adds that entry's episodes,
+  so a later season is its own entry, as on AniList.
+- Titles that are not released yet start unticked.
+- A new playlist is named after the list, for example `AniList Watching`. To
+  update it later, load the list again and press **Update playlist**.
 
 ## Updating and undoing
 
@@ -119,7 +126,7 @@ first, and ones that are not released yet start unticked.
   Each key goes only to the service it belongs to.
 - Keys and sign-ins are not saved. Closing or reloading the page forgets them.
 - Your browser remembers the last server address, MDBList link, AniList
-  username and playlist name, so you don't have to type them again. **Forget them** at the top of the
+  username (with the list and order you picked) and playlist name, so you don't have to type them again. **Forget them** at the top of the
   page clears them. For an IMDb list it also keeps a few of the list's title
   numbers, so the name is only filled in for the same list. The last update is
   kept too, as item numbers, so it can be undone.

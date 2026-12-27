@@ -36,9 +36,12 @@ SHOWS = {
     'tt9200001': {1: 1200},              # longer than one playlist
     'anilist:101': {1: 3},               # its addon calls it a series
     'anilist:102': {1: 2},               # its addon calls it anime
+    'anilist:105': {0: 2},               # only specials
+    'anilist:106': {0: 1, 1: 2, 2: 2},   # the addon gives a whole franchise
 }
 # the type byte each AniList number answers to
-ANIME_TYPES = {'anilist:101': 2, 'anilist:102': 3, 'anilist:103': 1}
+ANIME_TYPES = {'anilist:101': 2, 'anilist:102': 3, 'anilist:103': 1, 'anilist:104': 3,
+               'anilist:105': 2, 'anilist:106': 2, 'anilist:107': 0, 'anilist:108': 0}
 UNKNOWN_MOVIES = {'tt0000086'}
 ERRORS = {'tt9300001': 404, 'tt9300002': 500}
 

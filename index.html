@@ -63,7 +63,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <body>
 <main>
 <h1>List to AIOStreams playlist <span class="dim" id="version"></span></h1>
-<p>Turn an IMDb or MDBList list into a playlist on your AIOStreams or AIOMetadata server.</p>
+<p>Turn an IMDb, MDBList or AniList list into a playlist on your AIOStreams or AIOMetadata server.</p>
 <p class="dim">Runs in your browser. Keys and sign-ins are never saved.</p>
 <p class="dim" id="remembered" hidden>This browser remembers your last server address, list, playlist name and update. <button id="forget" class="link">Forget them</button></p>
 
@@ -107,11 +107,21 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <button id="mdbLoad">Load list</button>
 </div>
 <div id="aniPane" hidden>
-<p class="dim">You can preview an AniList list here. Making a playlist from it isn't ready yet.</p>
 <label for="aniUser">AniList username</label><input type="text" id="aniUser" autocomplete="off" autocapitalize="off" spellcheck="false">
 <p class="dim">No key or sign-in. Only what your public profile shows can be read.</p>
 <button id="aniLoad">Load lists</button>
-<div id="aniPick" hidden><label for="aniList">Which list</label><select id="aniList"></select></div>
+<div id="aniPick" hidden>
+<div class="row">
+<div><label for="aniList">Which list</label><select id="aniList"></select></div>
+<div><label for="aniOrder">Order</label><select id="aniOrder">
+<option value="release">Release date, oldest first</option>
+<option value="newest">Release date, newest first</option>
+<option value="title">Title, A to Z</option>
+<option value="score">Your score, highest first</option>
+<option value="added">Date added, oldest first</option>
+</select></div>
+</div>
+</div>
 </div>
 </section>
 
@@ -197,7 +207,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 
 <script>
 'use strict';
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -528,7 +538,7 @@ async function readMdbList(link, key) {
 const ANI_API = 'https://graphql.anilist.co';
 const ANI_QUERY = `query ($name: String) {
   MediaListCollection(userName: $name, type: ANIME, forceSingleCompletedList: true) {
-    lists { name status isCustomList entries { mediaId media { format status title { romaji english } startDate { year month day } } } }
+    lists { name status isCustomList entries { mediaId score(format: POINT_100) createdAt media { format status title { romaji english } startDate { year month day } } } }
   }
 }`;
 const ANI_ORDER = ['CURRENT', 'PLANNING', 'COMPLETED', 'REPEATING', 'PAUSED', 'DROPPED'];
@@ -575,28 +585,47 @@ async function readAniList(name) {
   return lists.filter(l => l.entries && l.entries.length).sort((a, b) => place(a) - place(b));
 }
 
-/* Oldest release first. A film is told apart by AniList, as a server also lists one as a one-episode show. */
+/* A film is told apart by AniList, as a server also lists one as a one-episode show. */
 function aniRows(list) {
-  const when = ({year, month, day} = {}) => year ? year * 10000 + (month || 12) * 100 + (day || 31) : 99999999;
   const seen = new Set();
-  return list.entries.filter(e => e.media && !seen.has(e.mediaId) && seen.add(e.mediaId))
-    .sort((a, b) => when(a.media.startDate || {}) - when(b.media.startDate || {}) || a.mediaId - b.mediaId)
-    .map((e, i) => {
-      const m = e.media, title = m.title.english || m.title.romaji || `AniList ${e.mediaId}`;
-      const kind = m.format === 'MOVIE' ? 'movie' : 'show';
-      const unreleased = m.status === 'NOT_YET_RELEASED';
-      return {pos: String(i + 1), tt: `anilist:${e.mediaId}`, title, type: ANI_FORMATS[m.format] || 'Anime',
-        note: [m.startDate?.year, m.title.romaji !== title && m.title.romaji].filter(Boolean).join(' \u00b7 '),
-        kind, selection: kind === 'movie' ? 'movie' : 'all',
-        on: !unreleased, flags: unreleased ? ['Not released yet'] : [], problems: [], ids: []};
-    });
+  return list.entries.filter(e => e.media && !seen.has(e.mediaId) && seen.add(e.mediaId)).map(e => {
+    const m = e.media, title = m.title.english || m.title.romaji || `AniList ${e.mediaId}`;
+    const kind = m.format === 'MOVIE' ? 'movie' : 'show';
+    const unreleased = m.status === 'NOT_YET_RELEASED';
+    const {year, month, day} = m.startDate || {};
+    return {tt: `anilist:${e.mediaId}`, title, type: ANI_FORMATS[m.format] || 'Anime',
+      note: [year, m.title.romaji !== title && m.title.romaji].filter(Boolean).join(' \u00b7 '),
+      kind, selection: kind === 'movie' ? 'movie' : 'all',
+      on: !unreleased, flags: unreleased ? ['Not released yet'] : [], problems: [], ids: [],
+      by: {when: year ? year * 10000 + (month || 12) * 100 + (day || 31) : 0, score: e.score || 0, added: e.createdAt || 0, id: e.mediaId}};
+  });
 }
+
+/* Entries without a date or score go last, whichever way round the order is. */
+const known = (a, b, way) => !a - !b || way * (a - b);
+const ANI_ORDERS = {
+  release: {text: 'oldest release first', sort: (a, b) => known(a.by.when, b.by.when, 1)},
+  newest: {text: 'newest release first', sort: (a, b) => known(a.by.when, b.by.when, -1)},
+  title: {text: 'by title', sort: (a, b) => a.title.localeCompare(b.title)},
+  score: {text: 'highest score first', sort: (a, b) => known(a.by.score, b.by.score, -1) || known(a.by.when, b.by.when, 1)},
+  added: {text: 'oldest addition first', sort: (a, b) => known(a.by.added, b.by.added, 1)}
+};
+function inOrder(rows) {
+  const order = ANI_ORDERS[$('aniOrder').value];
+  rows.sort((a, b) => order.sort(a, b) || a.by.id - b.by.id);
+  rows.forEach((row, i) => { row.pos = String(i + 1); });
+  return rows;
+}
+const aniShowing = () => status(`Showing "${S.aniShown}": ${S.rows.length} title${S.rows.length === 1 ? '' : 's'}, ` +
+  `${ANI_ORDERS[$('aniOrder').value].text}.`, 'good');
 
 function showAniList() {
   const list = S.aniLists[$('aniList').value];
-  const rows = aniRows(list);
-  showRows(rows, 'AniList');
-  status(`Showing "${list.name}": ${rows.length} title${rows.length === 1 ? '' : 's'}, oldest release first.`, 'good');
+  S.aniShown = list.name;
+  showRows(inOrder(aniRows(list)), 'AniList');
+  suggestName(saved.aniNames?.[list.name] || `AniList ${list.name}`);
+  remember({aniList: list.name});
+  aniShowing();
 }
 function dropAniLists() {
   S.aniLists = null;
@@ -798,12 +827,12 @@ function el(tag, props = {}, ...kids) {
 }
 
 function refresh() {
-  const ready = !S.busy && S.conn && S.rows.length && S.source !== 'AniList';
+  const ready = !S.busy && S.conn && S.rows.length;
   $('check').disabled = !ready;
   $('build').disabled = !ready;
   $('connect').disabled = S.busy;
   $('quick').disabled = S.busy;
-  for (const id of ['file', 'mdbUrl', 'mdbKey', 'mdbLoad', 'aniUser', 'aniLoad', 'aniList', 'server', 'key']) $(id).disabled = S.busy;
+  for (const id of ['file', 'mdbUrl', 'mdbKey', 'mdbLoad', 'aniUser', 'aniLoad', 'aniList', 'aniOrder', 'server', 'key']) $(id).disabled = S.busy;
   for (const id of ['profile', 'target', 'name', 'allOn', 'allOff']) $(id).disabled = S.busy;
   $('rows').inert = S.busy;
   $('inspectBtn').disabled = S.busy || !S.conn;
@@ -824,11 +853,9 @@ function refresh() {
   const missing = [!S.rows.length && 'load a list (step 1)', !S.conn && 'connect to your server (step 3)'].filter(Boolean);
   const plan = outcome();
   $('build').textContent = plan.update ? 'Update playlist' : 'Create playlist';
-  const preview = S.source === 'AniList';
-  $('need').textContent = preview ? "Making a playlist from an AniList list isn't ready yet."
-    : missing.length ? `First ${missing.join(' and ')}.`
+  $('need').textContent = missing.length ? `First ${missing.join(' and ')}.`
     : `Check only reads. Nothing on your server changes until you press "${$('build').textContent}".`;
-  $('outcome').textContent = preview || missing.length ? '' : plan.text;
+  $('outcome').textContent = missing.length ? '' : plan.text;
 }
 
 /* Says in words what the blue button is about to do. */
@@ -995,15 +1022,27 @@ $('aniLoad').onclick = () => run('Load AniList', async () => {
   $('file').value = '';
   status('Reading your lists from AniList...');
   const lists = await readAniList(name);
+  // what was picked for one account means nothing for another
+  if (saved.aniUser !== name) remember({aniList: '', aniNames: {}});
   remember({source: 'anilist', aniUser: name});
   if (!lists.length) throw new Error('That account has no anime on its public lists.');
   log('INFO', `AniList: ${lists.length} lists, ${lists.reduce((n, l) => n + l.entries.length, 0)} entries`);
   S.aniLists = lists;
   $('aniList').replaceChildren(...lists.map((l, i) => el('option', {value: i}, `${l.name} (${l.entries.length})`)));
   $('aniPick').hidden = false;
+  $('aniList').value = Math.max(0, lists.findIndex(l => l.name === saved.aniList));
   showAniList();
 });
 $('aniList').onchange = () => { feedbackIn('listBox'); showAniList(); };
+$('aniOrder').onchange = () => {
+  feedbackIn('listBox');
+  remember({aniOrder: $('aniOrder').value});
+  // the order decides which row keeps a repeated episode, so the last check no longer holds
+  for (const row of S.rows) { row.problems = []; row.ids = []; delete row.count; delete row.stale; }
+  inOrder(S.rows);
+  renderRows(); refresh();
+  aniShowing();
+};
 $('aniUser').oninput = dropAniLists;
 $('tmdbLoad').onclick = () => run('Look up episodes', async () => {
   const key = $('tmdbKey').value.trim();
@@ -1169,16 +1208,23 @@ async function listEpisodes(seriesId) {
 async function episodesOf(tt) {
   const hit = S.cache.get(tt);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.list;
-  const list = await listEpisodes(itemId('series', tt));
+  let list = await listEpisodes(itemId('series', tt));
+  // a metadata addon may serve AniList titles as "anime" instead of "series"
+  if (!list.length && tt.startsWith('anilist:')) list = await listEpisodes(itemId('series', tt, 3));
   // empty answers are not kept, so the next try asks again
   if (list.length) S.cache.set(tt, {at: Date.now(), list});
   return list;
 }
 
-function pickEpisodes(all, wanted) {
+/* entry: the row is one AniList entry, which may be nothing but specials, filed as season 0. */
+function pickEpisodes(all, wanted, entry) {
   const ids = [], problems = [];
   if (!wanted) {
-    ids.push(...all.filter(x => x.s > 0 && !x.unaired).sort((a, b) => a.s - b.s || a.e - b.e).map(x => x.id));
+    const regular = all.filter(x => x.s > 0);
+    const pool = entry && !regular.length ? all : regular;
+    ids.push(...pool.filter(x => !x.unaired).sort((a, b) => a.s - b.s || a.e - b.e).map(x => x.id));
+    const seasons = new Set(pool.map(x => x.s)).size;
+    if (entry && seasons > 1) problems.push(`Check this one: your server gave ${seasons} seasons for this one AniList entry`);
     if (!ids.length) problems.push('No aired episodes found');
     return {ids, problems};
   }
@@ -1264,20 +1310,32 @@ async function resolveAll() {
   for (let i = 0; i < movies.length; i += CHUNK) groups.push(movies.slice(i, i + CHUNK));
   let checked = 0;
   if (movies.length) progress('Checking movies', 0, movies.length);
+  const movieIds = new Map(movies.map(r => [r, itemId('movie', r.tt)]));
+  const askFor = async group => {
+    const r = await call('GET', '/Items', {query: {Ids: group.map(row => movieIds.get(row)).join(','), Fields: 'ProviderIds'}});
+    for (const item of r.Items) {
+      // AIOStreams answers an AniList number it has no details for with the number as the name
+      if ((!S.conn.meta || item.Type === 'Movie') && !/^anilist:\d+$/.test(item.Name)) known.add(item.Id);
+    }
+  };
   await inParallel(groups, async group => {
-    const ids = group.map(r => itemId('movie', r.tt));
-    const r = await call('GET', '/Items', {query: {Ids: ids.join(','), Fields: 'ProviderIds'}});
-    for (const item of r.Items) if (!S.conn.meta || item.Type === 'Movie') known.add(item.Id);
+    await askFor(group);
+    const rest = group.filter(row => row.tt.startsWith('anilist:') && !known.has(movieIds.get(row)));
+    if (rest.length) {
+      for (const row of rest) movieIds.set(row, itemId('movie', row.tt, 3));
+      await askFor(rest);
+    }
     progress('Checking movies', checked += group.length, movies.length);
   });
   const seen = new Set();
   for (const row of rows) {
     let ids;
     if (row.kind === 'movie') {
-      const id = itemId('movie', row.tt);
+      const id = movieIds.get(row);
       ids = [id];
       if (!known.has(id)) {
-        if (S.conn.meta) { ids = []; row.problems.push("No metadata on your server, so it can't be added"); }
+        // without details there is no telling which form of an AniList ID would play
+        if (S.conn.meta || row.tt.startsWith('anilist:')) { ids = []; row.problems.push("No metadata on your server, so it can't be added"); }
         else row.problems.push("No metadata on your server. It will be added but may not show");
       }
     } else if (failed.has(row.tt)) {
@@ -1285,7 +1343,7 @@ async function resolveAll() {
       row.problems.push(`Skipped: your server answered ${failed.get(row.tt)} for this show`);
     } else {
       const all = episodes.get(row.tt);
-      const picked = pickEpisodes(all, row.wanted);
+      const picked = pickEpisodes(all, row.wanted, row.tt.startsWith('anilist:'));
       ids = picked.ids;
       row.problems.push(...(all.length ? picked.problems : ['Your server has no episode list for this show']));
       const unchanged = row.expect && row.selection === `${row.expect.season}:${row.expect.episode}`;
@@ -1502,6 +1560,7 @@ function sample() {
 }
 function rememberName(name) {
   if (S.source === 'MDBList') remember({source: 'mdb', mdbName: name});
+  else if (S.source === 'AniList') remember({source: 'anilist', aniNames: {...saved.aniNames, [S.aniShown]: name}});
   else remember({source: 'imdb', imdb: {name, ids: sample()}});
 }
 /* The name used last time for this IMDb file, or nothing if it is a different list. */
@@ -1531,6 +1590,7 @@ function applySaved() {
   if (saved.server) $('server').value = saved.server;
   if (saved.mdbUrl) $('mdbUrl').value = saved.mdbUrl;
   if (saved.aniUser) $('aniUser').value = saved.aniUser;
+  if (saved.aniOrder in ANI_ORDERS) $('aniOrder').value = saved.aniOrder;
   if (saved.source === 'mdb') $('srcMdb').checked = true;
   if (saved.source === 'anilist') $('srcAni').checked = true;
   if (saved.signin === 'key') $('byKey').checked = true;
@@ -1543,6 +1603,7 @@ $('forget').onclick = () => {
   $('server').value = $('mdbUrl').value = $('aniUser').value = '';
   dropAniLists();
   disconnect();
+  $('aniOrder').value = 'release';
   suggestName($('name').dataset.default);
   $('remembered').hidden = true;
 };
