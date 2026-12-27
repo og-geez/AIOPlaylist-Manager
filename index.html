@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>List to AIOStreams</title>
+<title>AIO Playlists</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1a1d23;--dim:#626a76;--line:#dde1e7;--acc:#2f6fd6;--warn:#8a5a00;--warnbg:#fff4d6;--bad:#a8231b;--badbg:#fde8e6;--ok:#1c6b3a}
 @media (prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--ink:#e8eaee;--dim:#9aa2ae;--line:#323742;--acc:#6ea4f5;--warn:#f0c464;--warnbg:#3a3017;--bad:#ff9a92;--badbg:#40201e;--ok:#7fd6a0}}
@@ -62,7 +62,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 </head>
 <body>
 <main>
-<h1>List to AIOStreams playlist <span class="dim" id="version"></span></h1>
+<h1>AIO Playlists <span class="dim" id="version"></span></h1>
 <p>Turn an IMDb, MDBList or AniList list into a playlist on your AIOStreams or AIOMetadata server.</p>
 <p class="dim">Runs in your browser. Keys and sign-ins are never saved.</p>
 <p class="dim" id="remembered" hidden>This browser remembers your last server address, list, playlist name and update. <button id="forget" class="link">Forget them</button></p>
@@ -207,7 +207,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 
 <script>
 'use strict';
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -1140,7 +1140,7 @@ $('quick').onclick = () => run('Quick Connect', async () => {
   disconnect();
   const conn = newConnection();
   const device = Math.random().toString(36).slice(2, 12);
-  conn.client = `MediaBrowser Client="List to AIOStreams", Device="Browser", DeviceId="${device}", Version="${VERSION}"`;
+  conn.client = `MediaBrowser Client="AIO Playlists", Device="Browser", DeviceId="${device}", Version="${VERSION}"`;
   try { await identify(conn); }
   catch (e) {
     if (e.status !== 401 && e.status !== 404) throw e;
@@ -1537,6 +1537,7 @@ $('restore').onclick = () => run('Restore', async () => {
 
 /* ---------- remembered between visits ---------- */
 /* Only what is passed to remember() is stored in this browser. Never pass it a key or a sign-in. */
+// the storage name is from the project's old name; changing it would lose what is remembered
 const STORE = 'list-to-aiostreams', UNDO = STORE + '-undo';
 let saved = {};
 try { saved = {...JSON.parse(localStorage.getItem(STORE))}; } catch {}
@@ -1681,7 +1682,7 @@ $('inspectBtn').onclick = () => run('Look up', async () => {
 
 function report() {
   const lines = [
-    `List to AIOStreams ${VERSION}, ${new Date().toISOString()}`,
+    `AIO Playlists ${VERSION}, ${new Date().toISOString()}`,
     `List source: ${S.source}`,
     `Browser: ${navigator.userAgent}`,
     `Page: ${location.protocol}  Server scheme: ${S.conn ? new URL(S.conn.base).protocol : 'not connected'}`,

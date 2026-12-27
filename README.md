@@ -1,4 +1,4 @@
-# List to AIOStreams playlist
+# AIO Playlists
 
 Turn an MDBList, IMDb or AniList list, such as a watch order, into a playlist on your own
 AIOStreams or AIOMetadata server.
