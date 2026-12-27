@@ -1671,7 +1671,8 @@ function nameForCsv() {
 function setUndo(lists) {
   S.previous = lists;
   try {
-    if (!lists) return localStorage.removeItem(UNDO);
+    // as in rememberServer, an addon link is not stored, so then the undo lasts only while the page is open
+    if (!lists || /\/stremio\//i.test(S.conn.base)) return localStorage.removeItem(UNDO);
     localStorage.setItem(UNDO, JSON.stringify({server: S.conn.base, lists}));
     $('remembered').hidden = false;
   } catch {}
@@ -1692,6 +1693,8 @@ function applySaved() {
   if (saved.source === 'mdb') $('srcMdb').checked = true;
   if (saved.source === 'anilist') $('srcAni').checked = true;
   if (saved.signin === 'key') $('byKey').checked = true;
+  // versions up to 0.14.1 could store an addon link with the undo
+  try { if (/\/stremio\//i.test(JSON.parse(localStorage.getItem(UNDO)).server)) localStorage.removeItem(UNDO); } catch {}
   $('remembered').hidden = !Object.keys(saved).length && !hasUndo();
   showPanes();
 }

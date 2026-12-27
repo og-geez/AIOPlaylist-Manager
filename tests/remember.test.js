@@ -52,6 +52,12 @@ run(async () => {
 
   await page.evaluate(() => rememberServer('https://host/stremio/abc/SECRET/manifest.json/jellyfin', 'quick'));
   ok(await stored() === '{}', 'an addon link with a password in it is not stored');
+  const link = 'https://host/stremio/abc/SECRET/manifest.json/jellyfin';
+  await page.evaluate(base => { S.conn = {base}; setUndo([{id: 'x', ids: []}]); S.conn = null; S.previous = null; }, link);
+  ok(await stored() === '{}', 'nor kept with the undo of an update');
+  await page.evaluate(server => localStorage.setItem('list-to-aiostreams-undo', JSON.stringify({server, lists: []})), link);
+  await page.reload();
+  ok(await stored() === '{}', 'and one stored by an older version is removed');
   const clean = await page.evaluate(() => baseUrl('https://me:hunter2@host/?token=x'));
   ok(clean === 'https://host/jellyfin', 'a password or query typed into the address is dropped: ' + clean);
 
