@@ -22,6 +22,7 @@ npm test
 | `remember.test.js` | what is kept between visits, and that keys never are |
 | `episodes.test.js` | single IMDb episodes, undo after a reload, copying missing titles |
 | `anilist.test.js` | looking up one AniList number in the Debugger |
+| `anilist-list.test.js` | reading AniList lists by username |
 
 `node run.js imdb` runs one file. Screenshots are written to `tests/.out/`.
 

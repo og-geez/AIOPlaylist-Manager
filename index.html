@@ -30,10 +30,10 @@ td input[type=text]{min-width:110px;padding:4px 6px}
 .good{color:var(--ok)}.err{color:var(--bad)}
 #status{white-space:pre-wrap;margin-top:10px}
 #status:empty{display:none}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px;background:var(--bg);margin:2px 0 6px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px;background:var(--bg);margin:2px 0 6px}
 .seg label{margin:0;position:relative;font-size:14px}
 .seg input{position:absolute;opacity:0;margin:0}
-.seg span{display:block;padding:6px 14px;border-radius:6px;cursor:pointer}
+.seg span{display:block;white-space:nowrap;padding:6px 14px;border-radius:6px;cursor:pointer}
 .seg input:checked+span{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .seg input:focus-visible+span{outline:2px solid var(--acc)}
 .seg input:disabled+span{opacity:.45;cursor:default}
@@ -74,6 +74,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 <div class="seg" role="radiogroup" aria-label="Where your list is">
 <label><input type="radio" name="source" id="srcImdb" checked><span>IMDb file</span></label>
 <label><input type="radio" name="source" id="srcMdb"><span>MDBList link</span></label>
+<label><input type="radio" name="source" id="srcAni"><span>AniList</span></label>
 </div>
 <div id="imdbPane">
 <p class="dim">On IMDb, open your list and choose Export. Then pick the downloaded CSV file here.</p>
@@ -104,6 +105,13 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 </div>
 <p class="dim">The key is free, in your MDBList preferences.</p>
 <button id="mdbLoad">Load list</button>
+</div>
+<div id="aniPane" hidden>
+<p class="dim">You can preview an AniList list here. Making a playlist from it isn't ready yet.</p>
+<label for="aniUser">AniList username</label><input type="text" id="aniUser" autocomplete="off" autocapitalize="off" spellcheck="false">
+<p class="dim">No key or sign-in. Only what your public profile shows can be read.</p>
+<button id="aniLoad">Load lists</button>
+<div id="aniPick" hidden><label for="aniList">Which list</label><select id="aniList"></select></div>
 </div>
 </section>
 
@@ -189,7 +197,7 @@ progress{width:100%;margin-top:12px;accent-color:var(--acc)}
 
 <script>
 'use strict';
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -516,6 +524,85 @@ async function readMdbList(link, key) {
   return {name: lists[0].name || slug, expected, rows: await mdbRows(entries, key)};
 }
 
+/* ---------- AniList ---------- */
+const ANI_API = 'https://graphql.anilist.co';
+const ANI_QUERY = `query ($name: String) {
+  MediaListCollection(userName: $name, type: ANIME, forceSingleCompletedList: true) {
+    lists { name status isCustomList entries { mediaId media { format status title { romaji english } startDate { year month day } } } }
+  }
+}`;
+const ANI_ORDER = ['CURRENT', 'PLANNING', 'COMPLETED', 'REPEATING', 'PAUSED', 'DROPPED'];
+const ANI_FORMATS = {TV: 'TV', TV_SHORT: 'TV short', MOVIE: 'Movie', SPECIAL: 'Special', OVA: 'OVA', ONA: 'ONA', MUSIC: 'Music'};
+
+/* A username, or a profile link such as https://anilist.co/user/name/animelist */
+function aniName(text) {
+  const t = text.trim();
+  const link = /anilist\.co\/user\/([^/?#\s]+)/i.exec(t);
+  const name = link ? link[1] : t.replace(/^@/, '');
+  if (!name || /[\s/:]/.test(name)) throw new Error('Enter your AniList username, or the link to your profile.');
+  return name;
+}
+
+/* One request brings every list. The username is left out of the log, as profile names are. */
+async function readAniList(name) {
+  const started = performance.now();
+  let res, text;
+  try {
+    res = await fetch(ANI_API, {method: 'POST', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(60000),
+      headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+      body: JSON.stringify({query: ANI_QUERY, variables: {name}})});
+    text = await res.text();
+  } catch (e) {
+    log('NET', `AniList -> ${e.name}: ${e.message}`);
+    throw new Error(PREVIEW ? PREVIEW_HELP
+      : 'Could not read from AniList. Check your connection. An ad or privacy blocker can also stop this.');
+  }
+  log('HTTP', `AniList lists -> ${res.status} ${Math.round(performance.now() - started)}ms ${text.length}b`);
+  let reply = null;
+  try { reply = JSON.parse(text); } catch { /* handled below */ }
+  const lists = reply?.data?.MediaListCollection?.lists;
+  if (!res.ok || !lists) {
+    const said = reply?.errors?.[0]?.message || '';
+    log('ERROR', `AniList said: ${said || text.slice(0, 200)}`);
+    const reset = Number(res.headers.get('X-RateLimit-Reset'));
+    const wait = reset ? Math.max(1, Math.ceil(reset - Date.now() / 1000)) : 60;
+    throw new Error(res.status === 404 ? 'AniList has no public list for that username. Check the spelling, and that the profile is not private.'
+      : res.status === 429 ? `AniList asked us to slow down. Try again in ${wait}s.`
+      : `AniList answered ${res.status}${said ? ': ' + said : ''}`);
+  }
+  // the standard lists first, in a fixed order, then the custom ones
+  const place = l => l.isCustomList ? ANI_ORDER.length : ANI_ORDER.indexOf(l.status);
+  return lists.filter(l => l.entries && l.entries.length).sort((a, b) => place(a) - place(b));
+}
+
+/* Oldest release first. A film is told apart by AniList, as a server also lists one as a one-episode show. */
+function aniRows(list) {
+  const when = ({year, month, day} = {}) => year ? year * 10000 + (month || 12) * 100 + (day || 31) : 99999999;
+  const seen = new Set();
+  return list.entries.filter(e => e.media && !seen.has(e.mediaId) && seen.add(e.mediaId))
+    .sort((a, b) => when(a.media.startDate || {}) - when(b.media.startDate || {}) || a.mediaId - b.mediaId)
+    .map((e, i) => {
+      const m = e.media, title = m.title.english || m.title.romaji || `AniList ${e.mediaId}`;
+      const kind = m.format === 'MOVIE' ? 'movie' : 'show';
+      const unreleased = m.status === 'NOT_YET_RELEASED';
+      return {pos: String(i + 1), tt: `anilist:${e.mediaId}`, title, type: ANI_FORMATS[m.format] || 'Anime',
+        note: [m.startDate?.year, m.title.romaji !== title && m.title.romaji].filter(Boolean).join(' \u00b7 '),
+        kind, selection: kind === 'movie' ? 'movie' : 'all',
+        on: !unreleased, flags: unreleased ? ['Not released yet'] : [], problems: [], ids: []};
+    });
+}
+
+function showAniList() {
+  const list = S.aniLists[$('aniList').value];
+  const rows = aniRows(list);
+  showRows(rows, 'AniList');
+  status(`Showing "${list.name}": ${rows.length} title${rows.length === 1 ? '' : 's'}, oldest release first.`, 'good');
+}
+function dropAniLists() {
+  S.aniLists = null;
+  $('aniPick').hidden = true;
+}
+
 /* ---------- TMDB ---------- */
 /* An IMDb export names a single episode but not its show or number. TMDB knows both. */
 async function tmdb(path, key, query = {}) {
@@ -711,12 +798,12 @@ function el(tag, props = {}, ...kids) {
 }
 
 function refresh() {
-  const ready = !S.busy && S.conn && S.rows.length;
+  const ready = !S.busy && S.conn && S.rows.length && S.source !== 'AniList';
   $('check').disabled = !ready;
   $('build').disabled = !ready;
   $('connect').disabled = S.busy;
   $('quick').disabled = S.busy;
-  for (const id of ['file', 'mdbUrl', 'mdbKey', 'mdbLoad', 'server', 'key']) $(id).disabled = S.busy;
+  for (const id of ['file', 'mdbUrl', 'mdbKey', 'mdbLoad', 'aniUser', 'aniLoad', 'aniList', 'server', 'key']) $(id).disabled = S.busy;
   for (const id of ['profile', 'target', 'name', 'allOn', 'allOff']) $(id).disabled = S.busy;
   $('rows').inert = S.busy;
   $('inspectBtn').disabled = S.busy || !S.conn;
@@ -731,15 +818,17 @@ function refresh() {
   $('tmdbWhy').textContent = `This list has ${waiting} single episode${waiting === 1 ? '' : 's'}. ` +
     `To include ${waiting === 1 ? 'it' : 'them'}, add a TMDB API key.`;
   for (const id of ['tmdbKey', 'tmdbLoad']) $(id).disabled = S.busy;
-  for (const id of ['srcImdb', 'srcMdb', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
+  for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
   $('connBadge').hidden = !S.conn;
   $('profileField').hidden = $('profile').options.length < 2;
   const missing = [!S.rows.length && 'load a list (step 1)', !S.conn && 'connect to your server (step 3)'].filter(Boolean);
   const plan = outcome();
   $('build').textContent = plan.update ? 'Update playlist' : 'Create playlist';
-  $('need').textContent = missing.length ? `First ${missing.join(' and ')}.`
+  const preview = S.source === 'AniList';
+  $('need').textContent = preview ? "Making a playlist from an AniList list isn't ready yet."
+    : missing.length ? `First ${missing.join(' and ')}.`
     : `Check only reads. Nothing on your server changes until you press "${$('build').textContent}".`;
-  $('outcome').textContent = missing.length ? '' : plan.text;
+  $('outcome').textContent = preview || missing.length ? '' : plan.text;
 }
 
 /* Says in words what the blue button is about to do. */
@@ -833,7 +922,7 @@ function summarise() {
 }
 
 /* Progress and messages show in the section whose button was pressed. */
-const PLACES = {'Load MDBList': 'listBox', 'Look up episodes': 'listBox', Connect: 'serverBox', 'Quick Connect': 'serverBox', 'Look up': 'debug'};
+const PLACES = {'Load MDBList': 'listBox', 'Load AniList': 'listBox', 'Look up episodes': 'listBox', Connect: 'serverBox', 'Quick Connect': 'serverBox', 'Look up': 'debug'};
 const feedbackIn = id => $(id).append($('feedback'));
 
 async function run(label, job) {
@@ -869,6 +958,7 @@ $('file').onchange = async () => {
   feedbackIn('listBox');
   status('');
   showRows([], 'none');
+  dropAniLists();
   try {
     const rows = readList(await file.text());
     log('STEP', `Read CSV: ${rows.length} rows, ${rows.filter(r => r.flags.length).length} with warnings`);
@@ -884,6 +974,7 @@ $('mdbLoad').onclick = () => run('Load MDBList', async () => {
   if (!key) throw new Error('Enter your MDBList API key.');
   S.mdbSecrets = [[key, '<mdblist-key>']];
   showRows([], 'none');
+  dropAniLists();
   $('file').value = '';
   const list = await readMdbList($('mdbUrl').value, key);
   showRows(list.rows, 'MDBList');
@@ -897,6 +988,23 @@ $('mdbLoad').onclick = () => run('Load MDBList', async () => {
     (list.expected && list.expected !== list.rows.length ? ` MDBList says it has ${list.expected}, so check the end of the list.` : ''),
     list.expected && list.expected !== list.rows.length ? '' : 'good');
 });
+$('aniLoad').onclick = () => run('Load AniList', async () => {
+  const name = aniName($('aniUser').value);
+  showRows([], 'none');
+  dropAniLists();
+  $('file').value = '';
+  status('Reading your lists from AniList...');
+  const lists = await readAniList(name);
+  remember({source: 'anilist', aniUser: name});
+  if (!lists.length) throw new Error('That account has no anime on its public lists.');
+  log('INFO', `AniList: ${lists.length} lists, ${lists.reduce((n, l) => n + l.entries.length, 0)} entries`);
+  S.aniLists = lists;
+  $('aniList').replaceChildren(...lists.map((l, i) => el('option', {value: i}, `${l.name} (${l.entries.length})`)));
+  $('aniPick').hidden = false;
+  showAniList();
+});
+$('aniList').onchange = () => { feedbackIn('listBox'); showAniList(); };
+$('aniUser').oninput = dropAniLists;
 $('tmdbLoad').onclick = () => run('Look up episodes', async () => {
   const key = $('tmdbKey').value.trim();
   if (!key) throw new Error('Enter your TMDB API key.');
@@ -911,15 +1019,16 @@ $('onlyFlagged').onchange = applyFilter;
 $('find').oninput = applyFilter;
 $('allOn').onclick = () => tickShown(true);
 $('allOff').onclick = () => tickShown(false);
-for (const [fields, button] of [[['mdbUrl', 'mdbKey'], () => 'mdbLoad'], [['server', 'key'], () => $('byKey').checked ? 'connect' : 'quick']])
+for (const [fields, button] of [[['mdbUrl', 'mdbKey'], () => 'mdbLoad'], [['aniUser'], () => 'aniLoad'], [['server', 'key'], () => $('byKey').checked ? 'connect' : 'quick']])
   for (const id of fields) $(id).onkeydown = e => { if (e.key === 'Enter' && !$(button()).disabled) $(button()).click(); };
 function showPanes() {
   $('imdbPane').hidden = !$('srcImdb').checked;
   $('mdbPane').hidden = !$('srcMdb').checked;
+  $('aniPane').hidden = !$('srcAni').checked;
   $('quickPane').hidden = !$('byQuick').checked;
   $('keyPane').hidden = !$('byKey').checked;
 }
-for (const id of ['srcImdb', 'srcMdb', 'byQuick', 'byKey']) $(id).onchange = showPanes;
+for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey']) $(id).onchange = showPanes;
 // a browser may bring the last choice back after a reload
 window.addEventListener('pageshow', showPanes);
 $('target').onchange = refresh;
@@ -1421,7 +1530,9 @@ const hasUndo = () => { try { return !!localStorage.getItem(UNDO); } catch { ret
 function applySaved() {
   if (saved.server) $('server').value = saved.server;
   if (saved.mdbUrl) $('mdbUrl').value = saved.mdbUrl;
+  if (saved.aniUser) $('aniUser').value = saved.aniUser;
   if (saved.source === 'mdb') $('srcMdb').checked = true;
+  if (saved.source === 'anilist') $('srcAni').checked = true;
   if (saved.signin === 'key') $('byKey').checked = true;
   $('remembered').hidden = !Object.keys(saved).length && !hasUndo();
   showPanes();
@@ -1429,7 +1540,8 @@ function applySaved() {
 $('forget').onclick = () => {
   try { localStorage.removeItem(STORE); localStorage.removeItem(UNDO); } catch {}
   saved = {};
-  $('server').value = $('mdbUrl').value = '';
+  $('server').value = $('mdbUrl').value = $('aniUser').value = '';
+  dropAniLists();
   disconnect();
   suggestName($('name').dataset.default);
   $('remembered').hidden = true;

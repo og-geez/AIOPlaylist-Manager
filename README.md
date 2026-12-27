@@ -90,6 +90,15 @@ every aired episode unless you change its selection.
   limit.
 - External lists (other sites' lists added to MDBList) are not supported.
 
+## AniList lists
+
+Preview only for now: making a playlist from an AniList list isn't ready yet.
+
+Choose **AniList**, type your username (or paste your profile link) and pick
+one of your lists, including custom ones. No key or sign-in is needed, but only
+what your public profile shows can be read. Titles are shown oldest release
+first, and ones that are not released yet start unticked.
+
 ## Updating and undoing
 
 - To update a playlist, load the list again, connect, and pick the playlist in
@@ -105,12 +114,12 @@ every aired episode unless you change its selection.
 
 ## Your keys and data
 
-- Your browser talks only to your server, to MDBList for MDBList lists, and to
-  TMDB if you look up single episodes.
+- Your browser talks only to your server, to MDBList for MDBList lists, to
+  AniList for AniList lists, and to TMDB if you look up single episodes.
   Each key goes only to the service it belongs to.
 - Keys and sign-ins are not saved. Closing or reloading the page forgets them.
-- Your browser remembers the last server address, MDBList link and playlist
-  name, so you don't have to type them again. **Forget them** at the top of the
+- Your browser remembers the last server address, MDBList link, AniList
+  username and playlist name, so you don't have to type them again. **Forget them** at the top of the
   page clears them. For an IMDb list it also keeps a few of the list's title
   numbers, so the name is only filled in for the same list. The last update is
   kept too, as item numbers, so it can be undone.
