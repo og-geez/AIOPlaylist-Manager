@@ -124,8 +124,9 @@ your public profile shows can be read.
 
 Choose **My playlists** at the top, connect to your server and pick a playlist.
 
-- **Move** an item with its arrows, by typing a new position, or by dragging its
-  title with a mouse. Ticked items can be moved to the top or bottom together.
+- **Move** an item by dragging its ≡ handle with a finger or mouse, with its
+  arrows, or by typing a new position. Ticked items can be moved to the top or
+  bottom together.
 - **Sort** by title, release date, unwatched first, or reverse the order.
 - **Remove** ticked items, or tick everything you have watched first.
 - Moves, sorting and removals change nothing until you press **Save changes**,

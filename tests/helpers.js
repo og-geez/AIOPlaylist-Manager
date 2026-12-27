@@ -42,9 +42,9 @@ function csv(rows) {
 }
 
 /* Opens the page and returns the things every test needs. */
-async function open({file = APP, viewport = {width: 1000, height: 900}, answers = true} = {}) {
+async function open({file = APP, viewport = {width: 1000, height: 900}, answers = true, touch = false} = {}) {
   const browser = await chromium.launch();
-  const page = await browser.newPage({viewport});
+  const page = await browser.newPage({viewport, hasTouch: touch});
   const t = {browser, page, errors: [], dialogs: [], answer: true};
   page.on('pageerror', e => t.errors.push(e.message));
   page.on('dialog', d => d.accept());   // leaving the page

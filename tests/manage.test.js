@@ -37,7 +37,7 @@ async function manage(name, flag, path) {
   await page.fill('#mRows li:nth-child(5) input.pos', '1');
   await page.locator('#mRows li:nth-child(5) input.pos').press('Tab');
   ok(await shown() === 'f2 e1 f3 f1 e2', name + ' moved by number: ' + await shown());
-  await page.locator('#mRows li:nth-child(1) .what').dragTo(page.locator('#mRows li:nth-child(3)'));
+  await page.locator('#mRows li:nth-child(1) .grab').dragTo(page.locator('#mRows li:nth-child(3)'));
   ok(await shown() === 'e1 f3 f2 f1 e2', name + ' dragged: ' + await shown());
 
   for (const [by, expected] of [['title', null], ['oldest', null], ['unwatched', null], ['reverse', null]]) {
