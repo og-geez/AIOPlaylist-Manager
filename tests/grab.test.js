@@ -45,10 +45,25 @@ run(async () => {
   ok(await order() === '1-4 1-2 1-3 1-1 1-5', 'dragged up: ' + await order());
   ok((await page.textContent('#mSummary')).includes('Not saved yet'), 'counts as a change');
 
+  // held, the row is lifted off the list and follows the finger until put down
+  const held = await middle(grab(2)), row = await page.locator('#mRows li:nth-child(2)').boundingBox();
+  await touch('touchStart', held);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', {x: held.x, y: held.y + 8 * i});
+  await page.waitForTimeout(250);
+  const up = await page.locator('#lift li').boundingBox();
+  ok(up.width > row.width && Math.abs(up.y + up.height / 2 - (row.y + row.height / 2) - 80) < 8, 'a held row is lifted and follows the finger');
+  const slid = () => page.evaluate(() => [...$('mRows').children].slice(0, 5).map(li => Math.sign(parseInt(li.style.translate.split(' ')[1] || 0))).join(' '));
+  ok(await page.locator('#mRows li.moving').count() === 1 && await slid() === '0 1 -1 0 0', 'the next row makes way, leaving a gap: ' + await slid());
+  await t.shot('grab-held.png');
+  await touch('touchCancel');
+  await page.waitForTimeout(400);
+  ok(await page.locator('#lift, #mRows li.moving, #mRows li[style*=translate]').count() === 0, 'and it is set down again');
+
   const before = await order();
   await swipe(await middle(grab(1)), await middle(grab(3)), {lift: 'touchCancel'});
   ok(await order() === before, 'a touch the phone takes away moves nothing');
-  ok(await page.locator('#mRows li.moving, #mRows li.to-before, #mRows li.to-after').count() === 0, 'and leaves no marks');
+  await page.waitForTimeout(300);
+  ok(await page.locator('#lift, #mRows li.moving, #mRows li[style*=translate]').count() === 0, 'and leaves no marks');
 
   // a swipe anywhere else still scrolls
   const title = await middle('#mRows li:nth-child(4) .what');
