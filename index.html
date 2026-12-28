@@ -16,7 +16,7 @@ p{margin:6px 0}
 .dim{color:var(--dim);font-size:13px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
 label{display:block;font-size:13px;color:var(--dim);margin:8px 0 3px}
-input[type=text],input[type=search],input[type=password],select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=text],input[type=search],input[type=password],select,textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
 button{padding:8px 14px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer;margin:10px 8px 0 0}
 button.alt{background:transparent;color:var(--acc)}
 button:disabled{opacity:.45;cursor:default}
@@ -37,12 +37,12 @@ td input[type=text]{min-width:110px;padding:4px 6px}
 .seg input:checked+span{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .seg input:focus-visible+span{outline:2px solid var(--acc)}
 .seg input:disabled+span{opacity:.45;cursor:default}
-textarea{width:100%;font:13px ui-monospace,monospace;margin-top:10px}
+textarea{font:13px ui-monospace,monospace;margin-top:10px}
 button.link{background:none;border:0;padding:0;margin:0;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer}
 .badge{color:var(--ok);font-size:13px;font-weight:400;margin-left:8px}
 input[type=file]{max-width:100%;font:inherit;margin:6px 0}
 details>table{margin-top:6px}
-#listBox details{margin-top:10px}
+#listBox details,#backups{margin-top:10px}
 pre{white-space:pre-wrap;word-break:break-all;font:12px/1.4 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;max-height:320px;overflow:auto}
 summary{cursor:pointer;font-weight:600}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:200px}
@@ -84,7 +84,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <h1>AIOPlaylist Manager <span class="dim" id="version"></span></h1>
 <p>Turn an IMDb, MDBList or AniList list into a playlist on your AIOStreams or AIOMetadata server, or tidy up the playlists you have.</p>
 <p class="dim">Runs in your browser. Keys and sign-ins are never saved.</p>
-<p class="dim" id="remembered" hidden>This browser remembers your last server address, list, playlist name and update. <button id="forget" class="link">Forget them</button></p>
+<p class="dim" id="remembered" hidden>This browser remembers your last server address, list, playlist name, update and changes to a list. <button id="forget" class="link">Forget them</button></p>
 
 <p id="previewWarning" class="flag bad" hidden></p>
 
@@ -97,6 +97,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <h2>1. Choose your list</h2>
 <div class="seg" role="radiogroup" aria-label="Where your list is">
 <label><input type="radio" name="source" id="srcImdb" checked><span>IMDb file</span></label>
+<label><input type="radio" name="source" id="srcPaste"><span>IMDb links</span></label>
 <label><input type="radio" name="source" id="srcMdb"><span>MDBList link</span></label>
 <label><input type="radio" name="source" id="srcAni"><span>AniList</span></label>
 </div>
@@ -121,6 +122,12 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <tr><td>no season mentioned</td><td>every aired episode, no specials</td></tr>
 </table>
 </details>
+</div>
+<div id="pastePane" hidden>
+<label for="pasteText">IMDb links or tt numbers, one per line, in the order you want them</label>
+<textarea id="pasteText" rows="6" spellcheck="false" autocapitalize="off" placeholder="https://www.imdb.com/title/tt1234567/&#10;tt7654321 Season 1 Ep. 1-3"></textarea>
+<p class="dim">For a show you can add seasons or episodes after it, as in the second line. Your server says which are movies and which are shows when you check.</p>
+<button id="pasteLoad">Load list</button>
 </div>
 <div id="mdbPane" hidden>
 <div class="row">
@@ -154,6 +161,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <p id="previewEmpty" class="dim">Your list appears here once it is loaded.</p>
 <div id="previewBox" hidden>
 <p id="summary"></p>
+<p id="restored" class="dim" hidden><span id="restoredText"></span> <button id="resetEdits" class="link">Undo them</button></p>
 <p class="dim">Untick anything you don't want. For shows, the Episodes box takes <code>all</code>, a season like <code>2</code>, or episodes like <code>1:1-7</code> (season 1, episodes 1 to 7).</p>
 <div class="tools">
 <input type="search" id="find" placeholder="Search titles and notes" aria-label="Search titles and notes" autocomplete="off">
@@ -249,8 +257,16 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <p class="dim">Move a row by dragging its &#8801; handle, with its arrows, or by typing a new number. Nothing changes until you press Save changes.</p>
 <button id="mSave">Save changes</button>
 <button id="mReset" class="alt">Discard changes</button>
+<button id="mBackup" class="alt">Download backup</button>
 </div>
 <button id="mUndo" class="alt" hidden>Restore previous contents</button>
+<details id="backups">
+<summary>Backups</summary>
+<p class="dim">A backup is a small file listing what is in a playlist. Restoring one makes a new playlist and leaves the ones you have alone.</p>
+<button id="mBackupAll" class="alt">Back up all playlists</button>
+<label for="mFile">Restore from a backup file</label>
+<input type="file" id="mFile" accept=".json,application/json">
+</details>
 </div>
 </section>
 
@@ -279,7 +295,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 
 <script>
 'use strict';
-const VERSION = '0.14.2';
+const VERSION = '0.15.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -420,6 +436,25 @@ function readList(text) {
     }
     return row;
   });
+}
+
+/* One title per IMDb number, in the order written. Text on the same line is read like a list note. Whether it is
+   a movie or a show is not known until the server is asked, so the kind starts as "auto". */
+function readPasted(text) {
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    const found = [...new Set(line.toLowerCase().match(/\btt\d{7,10}\b/g) || [])];
+    const note = found.length === 1 ? line.replace(/\S*imdb\.com\S*|\btt\d{7,10}\b[\/,;:|]*/gi, ' ').replace(/\s+/g, ' ').trim() : '';
+    for (const tt of found) {
+      const read = readNote(note);
+      // "Star Wars: Episode IV" is no warning for a movie, so these wait until it turns out to be a show
+      const named = read.selection !== 'all';
+      rows.push({pos: String(rows.length + 1), tt, title: tt, type: 'Not checked yet', note, kind: 'auto', selection: read.selection,
+        flags: named ? read.flags : [], showFlags: named ? [] : read.flags, problems: [], on: true, ids: []});
+    }
+  }
+  if (!rows.length) throw new Error('No IMDb links or tt numbers found. A tt number looks like tt1234567.');
+  return rows;
 }
 
 /* Selection text to [{season, first, last}]; null means every season. */
@@ -705,7 +740,7 @@ const aniShowing = () => status(`Showing "${S.aniShown}": ${S.rows.length} title
 function showAniList() {
   const list = S.aniLists[$('aniList').value];
   S.aniShown = list.name;
-  showRows(inOrder(aniRows(list)), 'AniList');
+  showRows(inOrder(aniRows(list)), 'AniList', {kind: 'ani', name: `${saved.aniUser}/${list.name}`});
   suggestName(saved.aniNames?.[list.name] || `AniList ${list.name}`);
   remember({aniList: list.name});
   aniShowing();
@@ -930,7 +965,8 @@ function refresh() {
   $('tmdbWhy').textContent = `This list has ${waiting} single episode${waiting === 1 ? '' : 's'}. ` +
     `To include ${waiting === 1 ? 'it' : 'them'}, add a TMDB API key.`;
   for (const id of ['tmdbKey', 'tmdbLoad']) $(id).disabled = S.busy;
-  for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
+  for (const id of ['srcImdb', 'srcPaste', 'srcMdb', 'srcAni', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
+  for (const id of ['pasteText', 'pasteLoad', 'resetEdits', 'mBackup', 'mBackupAll', 'mFile']) $(id).disabled = S.busy;
   $('connBadge').hidden = !S.conn;
   $('profileField').hidden = !S.conn || $('profile').options.length < 2;
   for (const id of ['modeImport', 'modeManage', 'mList', 'mUndo']) $(id).disabled = S.busy;
@@ -970,7 +1006,7 @@ function renderRows() {
     box.setAttribute('aria-label', 'Include ' + row.title);
     box.onchange = () => { row.on = box.checked; changed(row); };
     let pick;
-    if (row.kind === 'show') {
+    if (row.kind === 'show' || row.kind === 'auto') {
       pick = el('input', {type: 'text', value: row.selection});
       pick.setAttribute('aria-label', 'Episodes for ' + row.title);
       pick.onchange = () => {
@@ -1008,6 +1044,7 @@ function changed(...rows) {
   rows.forEach(paint);
   summarise();
   refresh();
+  saveEdits();
 }
 
 function applyFilter() {
@@ -1034,7 +1071,9 @@ function summarise() {
   const on = S.rows.filter(r => r.on);
   const flagged = S.rows.filter(r => r.flags.length || r.problems.length).length;
   const count = (kind, one) => { const n = on.filter(r => r.kind === kind).length; return `${n} ${one}${n === 1 ? '' : 's'}`; };
-  $('summary').textContent = `${on.length} of ${S.rows.length} rows ticked: ${count('movie', 'movie')}, ${count('show', 'show entry').replace('entrys', 'entries')}. ` +
+  const unsure = on.filter(r => r.kind === 'auto').length;
+  $('summary').textContent = `${on.length} of ${S.rows.length} rows ticked: ${count('movie', 'movie')}, ${count('show', 'show entry').replace('entrys', 'entries')}` +
+    `${unsure ? `, ${unsure} not checked yet` : ''}. ` +
     (flagged ? `${flagged} with a warning or problem.` : 'Nothing needs attention.');
 }
 
@@ -1056,12 +1095,21 @@ async function run(label, job) {
   S.busy = false; S.stop = false; $('bar').hidden = true; refresh();
 }
 
-function showRows(rows, source) {
-  S.rows = rows; S.source = source;
+/* list says which list this is, so that changes made to it can be remembered. */
+function showRows(rows, source, list = null) {
+  S.rows = rows; S.source = source; S.list = list;
   $('previewBox').hidden = !rows.length;
   $('previewEmpty').hidden = !!rows.length;
   $('find').value = ''; $('onlyFlagged').checked = false;
+  keyRows(rows);
+  sayRestored(restoreEdits(rows));
   renderRows(); refresh();
+}
+function sayRestored({unticked, ticked, picks}) {
+  const said = [unticked && `${unticked} unticked`, ticked && `${ticked} ticked`,
+    picks && `${picks} Episodes box${picks === 1 ? '' : 'es'} changed`].filter(Boolean);
+  $('restoredText').textContent = said.length ? `Your earlier changes to this list were put back: ${said.join(', ')}.` : '';
+  $('restored').hidden = !said.length;
 }
 function suggestName(name) {
   $('name').value = name.slice(0, 200);
@@ -1081,9 +1129,24 @@ $('file').onchange = async () => {
     log('STEP', `Read CSV: ${rows.length} rows, ${rows.filter(r => r.flags.length).length} with warnings`);
     status('');
     S.csvIds = [...new Set(rows.map(r => r.tt).filter(Boolean))];
-    showRows(rows, 'IMDb CSV');
+    showRows(rows, 'IMDb CSV', {kind: 'imdb', ids: sample()});
     suggestName(nameForCsv() || $('name').dataset.default);
     remember({source: 'imdb'});
+  } catch (e) { log('ERROR', e.message); status(e.message, 'err'); }
+};
+$('pasteLoad').onclick = () => {
+  feedbackIn('listBox');
+  status('');
+  showRows([], 'none');
+  dropAniLists();
+  $('file').value = '';
+  try {
+    const rows = readPasted($('pasteText').value);
+    log('STEP', `Read pasted links: ${rows.length} titles`);
+    S.csvIds = [...new Set(rows.map(r => r.tt))];
+    showRows(rows, 'IMDb links', {kind: 'paste', ids: sample()});
+    suggestName(nameForCsv() || $('name').dataset.default);
+    remember({source: 'paste'});
   } catch (e) { log('ERROR', e.message); status(e.message, 'err'); }
 };
 $('mdbLoad').onclick = () => run('Load MDBList', async () => {
@@ -1094,10 +1157,10 @@ $('mdbLoad').onclick = () => run('Load MDBList', async () => {
   dropAniLists();
   $('file').value = '';
   const list = await readMdbList($('mdbUrl').value, key);
-  showRows(list.rows, 'MDBList');
   const {user, slug} = mdbListRef($('mdbUrl').value);
   // rebuilt from its parts, so nothing else that was pasted with the link is kept
   const link = `https://mdblist.com/lists/${encodeURIComponent(user)}/${encodeURIComponent(slug)}`;
+  showRows(list.rows, 'MDBList', {kind: 'mdb', name: link});
   const mdbName = saved.mdbUrl === link && saved.mdbName || '';
   suggestName(mdbName || list.name);
   remember({source: 'mdb', mdbUrl: link, mdbName});
@@ -1140,10 +1203,18 @@ $('tmdbLoad').onclick = () => run('Look up episodes', async () => {
   S.tmdbSecrets = [[key, '<tmdb-key>']];
   const total = waitingEpisodes().length;
   const found = await lookUpEpisodes(key);
-  renderRows();
+  keyRows(S.rows);
+  const back = restoreEdits(S.rows);
+  if (Object.values(back).some(Boolean)) sayRestored(back);
+  renderRows(); refresh();
   status(`Found ${found} of ${total} episode${total === 1 ? '' : 's'}.`, found === total ? 'good' : '');
 });
 $('tmdbKey').onkeydown = e => { if (e.key === 'Enter' && !$('tmdbLoad').disabled) $('tmdbLoad').click(); };
+$('resetEdits').onclick = () => {
+  for (const row of S.rows) if (row.key) Object.assign(row, {on: row.from.on, selection: row.from.selection, problems: []});
+  $('restored').hidden = true;
+  renderRows(); changed();
+};
 $('onlyFlagged').onchange = applyFilter;
 $('find').oninput = applyFilter;
 $('allOn').onclick = () => tickShown(true);
@@ -1152,12 +1223,13 @@ for (const [fields, button] of [[['mdbUrl', 'mdbKey'], () => 'mdbLoad'], [['aniU
   for (const id of fields) $(id).onkeydown = e => { if (e.key === 'Enter' && !$(button()).disabled) $(button()).click(); };
 function showPanes() {
   $('imdbPane').hidden = !$('srcImdb').checked;
+  $('pastePane').hidden = !$('srcPaste').checked;
   $('mdbPane').hidden = !$('srcMdb').checked;
   $('aniPane').hidden = !$('srcAni').checked;
   $('quickPane').hidden = !$('byQuick').checked;
   $('keyPane').hidden = !$('byKey').checked;
 }
-for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey']) $(id).onchange = showPanes;
+for (const id of ['srcImdb', 'srcPaste', 'srcMdb', 'srcAni', 'byQuick', 'byKey']) $(id).onchange = showPanes;
 // a browser may bring the last choice back after a reload
 window.addEventListener('pageshow', showPanes);
 $('target').onchange = refresh;
@@ -1371,13 +1443,15 @@ async function resolveAll() {
   const rows = S.rows.filter(r => r.on);
   if (!rows.length) throw new Error('No rows are ticked.');
   for (const row of S.rows) { row.problems = []; row.ids = []; delete row.count; delete row.stale; paint(row); }
-  for (const row of rows.filter(r => r.kind === 'show')) {
+  const mayBeShow = rows.filter(r => r.kind === 'show' || r.kind === 'auto');
+  for (const row of mayBeShow) {
     try { row.wanted = readSelection(row.selection); }
     catch (e) { row.problems = [e.message]; paint(row); throw new Error(`Row ${row.pos} (${row.title}): ${e.message}`); }
   }
   const started = Date.now();
   const episodes = new Map(), failed = new Map();
-  const shows = new Map(rows.filter(r => r.kind === 'show').map(r => [r.tt, r.title]));
+  const shows = new Map(mayBeShow.map(r => [r.tt, r.title]));
+  const reading = rows.some(r => r.kind === 'auto') ? 'Looking up titles' : 'Reading episode lists';
   let done = 0;
   const readShow = async tt => {
     try {
@@ -1393,15 +1467,17 @@ async function resolveAll() {
       log('ERROR', `Could not read ${tt}: ${e.message}`);
     }
   };
-  if (shows.size) progress('Reading episode lists', 0, shows.size);
+  if (shows.size) progress(reading, 0, shows.size);
   await inParallel([...shows.keys()], async tt => {
     await readShow(tt);
-    progress('Reading episode lists', ++done, shows.size);
+    progress(reading, ++done, shows.size);
   });
   // a server that was only busy may manage it when asked again on its own
   for (const tt of [...failed.keys()]) await readShow(tt);
-  const movies = rows.filter(r => r.kind === 'movie');
-  const known = new Set();
+  // a pasted title is a show if the server has episodes for it, and otherwise a movie
+  const kindOf = r => r.kind !== 'auto' ? r.kind : failed.has(r.tt) || episodes.get(r.tt).length ? 'show' : 'movie';
+  const movies = rows.filter(r => kindOf(r) === 'movie');
+  const known = new Set(), names = new Map();
   const groups = [];
   for (let i = 0; i < movies.length; i += CHUNK) groups.push(movies.slice(i, i + CHUNK));
   let checked = 0;
@@ -1411,7 +1487,10 @@ async function resolveAll() {
     const r = await call('GET', '/Items', {query: {Ids: group.map(row => movieIds.get(row)).join(','), Fields: 'ProviderIds'}});
     for (const item of r.Items) {
       // AIOStreams answers an AniList number it has no details for with the number as the name
-      if ((!S.conn.meta || item.Type === 'Movie') && !/^anilist:\d+$/.test(item.Name)) known.add(item.Id);
+      if ((!S.conn.meta || item.Type === 'Movie') && !/^(anilist:|tmdb:|tt)\d+$/.test(item.Name)) {
+        known.add(item.Id);
+        names.set(item.Id, item.Name);
+      }
     }
   };
   await inParallel(groups, async group => {
@@ -1423,12 +1502,22 @@ async function resolveAll() {
     }
     progress('Checking movies', checked += group.length, movies.length);
   });
-  const seen = new Set();
+  const seen = new Set(), labels = new Map();
+  let identified = false;
+  /* Once the server has said what a pasted title is, the row becomes an ordinary movie or show row. */
+  const identify = (row, kind, title) => {
+    Object.assign(row, {kind, title: title || row.tt, type: kind === 'show' ? 'TV show' : 'Movie'});
+    if (kind === 'show') row.flags.push(...row.showFlags);
+    identified = true;
+  };
   for (const row of rows) {
     let ids;
-    if (row.kind === 'movie') {
+    const kind = kindOf(row);
+    if (kind === 'movie') {
       const id = movieIds.get(row);
       ids = [id];
+      if (row.kind === 'auto' && known.has(id)) identify(row, 'movie', names.get(id));
+      labels.set(id, {title: row.title});
       if (!known.has(id)) {
         // without details there is no telling which form of an AniList ID would play
         if (S.conn.meta || row.tt.startsWith('anilist:')) { ids = []; row.problems.push("No metadata on your server, so it can't be added"); }
@@ -1439,6 +1528,8 @@ async function resolveAll() {
       row.problems.push(`Skipped: your server answered ${failed.get(row.tt)} for this show`);
     } else {
       const all = episodes.get(row.tt);
+      if (row.kind === 'auto') identify(row, 'show', all[0].show);
+      for (const x of all) labels.set(x.id, {show: x.show || row.title, code: `S${x.s}E${x.e}`});
       const picked = pickEpisodes(all, row.wanted, row.tt.startsWith('anilist:'), row.finished);
       ids = picked.ids;
       row.problems.push(...(all.length ? picked.problems : ['Your server has no episode list for this show']));
@@ -1451,12 +1542,12 @@ async function resolveAll() {
     const repeats = ids.length - row.ids.length;
     if (repeats) row.problems.push(`${repeats} already listed higher up, so not repeated`);
   }
-  const plan = {ids: rows.flatMap(r => r.ids), parts: splitParts(rows.map(r => r.ids)),
+  const plan = {ids: rows.flatMap(r => r.ids), parts: splitParts(rows.map(r => r.ids)), labels,
     problemRows: rows.filter(r => r.problems.length).length, skipped: [...shows].filter(([tt]) => failed.has(tt)).map(([, title]) => title)};
   for (const r of rows.filter(r => r.problems.length)) log('ROW', `${r.pos} ${r.tt} [${r.selection}]: ${r.problems.join('; ')}`);
   log('INFO', `Resolved ${plan.ids.length} items in ${plan.parts.length} playlist(s), ${plan.problemRows} rows with problems, in ${((Date.now() - started) / 1000).toFixed(1)}s`);
-  S.rows.forEach(paint);
-  applyFilter(); summarise();
+  if (identified) renderRows();
+  else { S.rows.forEach(paint); applyFilter(); summarise(); }
   if (!plan.ids.length) throw new Error('Nothing on this list was found on your server.' + skippedText(plan));
   return plan;
 }
@@ -1538,12 +1629,52 @@ function leftovers(base, parts, keep = '') {
     'Delete in your app if you no longer want it.' : '';
 }
 
+/* A playlist's item IDs, and a name for each that the server can describe. */
+async function readHeld(id) {
+  const ids = await itemsIn(id), labels = new Map();
+  try {
+    for (const item of (await call('GET', `/Playlists/${id}/Items`, {query: {Fields: 'ProviderIds'}})).Items) {
+      const x = entryOf(item);
+      labels.set(x.id, x.show ? {show: x.show, code: `S${x.season}E${x.number}`} : {title: x.title});
+    }
+  } catch (e) {
+    // the names only make the question clearer, so it is asked without them
+    if (e instanceof Stopped) throw e;
+    log('ERROR', `Could not read names: ${e.message}`);
+  }
+  return {ids, labels};
+}
+
+/* One line for each film, and one for each show however many of its episodes there are. */
+function describe(ids, labels, sign) {
+  const groups = new Map();
+  for (const id of ids) {
+    const x = labels.get(id) || {title: 'Unknown item'};
+    const key = x.show ? 'show:' + x.show : id;
+    if (!groups.has(key)) groups.set(key, {name: x.show || x.title, codes: []});
+    if (x.show) groups.get(key).codes.push(x.code);
+  }
+  const lines = [...groups.values()].map(({name, codes}) => `${sign} ${name}` + (!codes.length ? ''
+    : codes.length <= 3 ? `, ${codes.join(', ')}` : `, ${codes.length} episodes (${codes[0]} to ${codes.at(-1)})`));
+  return lines.length > 20 ? [...lines.slice(0, 20), `  and ${lines.length - 20} more`] : lines;
+}
+
+function changeText(before, after, labels) {
+  const was = new Set(before), is = new Set(after);
+  const added = after.filter(x => !was.has(x)), removed = before.filter(x => !is.has(x));
+  const moved = !sameList(before.filter(x => is.has(x)), after.filter(x => was.has(x)));
+  if (!added.length && !removed.length) return moved ? 'Same items, in a different order.' : 'Nothing would change.';
+  const part = (title, ids, sign) => ids.length ? [`${title} ${items(ids.length)}:`, ...describe(ids, labels, sign)].join('\n') : '';
+  return [part('Adds', added, '+'), part('Removes', removed, '\u2212'), moved ? 'The order of other items changes too.' : '']
+    .filter(Boolean).join('\n\n');
+}
+
 async function buildOne(plan, target, name) {
   if (target) {
-    const before = await itemsIn(target);
+    const held = await readHeld(target), before = held.ids;
     const label = S.playlists.find(p => p.id === target).name;
     const ok = await ask(`Replace everything in "${label}"?\n\nNow: ${before.length} items\nAfter: ${plan.ids.length} items` +
-      warnings(plan), 'Replace');
+      warnings(plan) + '\n\n' + changeText(before, plan.ids, new Map([...held.labels, ...plan.labels])), 'Replace');
     if (!ok) { status('Cancelled. Nothing was changed.'); return; }
     // running the same update twice must not replace the undo with what is already there
     if (!sameList(before, plan.ids)) setUndo([{id: target, name: label, at: Date.now(), ids: before}]);
@@ -1572,14 +1703,20 @@ async function buildParts(plan, base) {
     if (same.length > 1) throw new Error(`You have ${same.length} playlists called "${name}". Delete or rename the extras first.`);
     return {name, ids, id: same.length ? same[0].id : ''};
   });
-  await inParallel(todo.filter(t => t.id), async t => { t.before = await itemsIn(t.id); });
+  const names = new Map();
+  await inParallel(todo.filter(t => t.id), async t => {
+    const held = await readHeld(t.id);
+    t.before = held.ids;
+    for (const [id, label] of held.labels) names.set(id, label);
+  });
   const intro = todo.length > 1
     ? `This is ${plan.ids.length} items and a playlist holds ${LIMIT}, so it goes into ${todo.length} playlists:`
     : `This list was saved in parts before. At ${plan.ids.length} items it now fits in the first one:`;
   const ok = await ask(`${intro}\n\n` +
     todo.map(t => t.id ? `Replace "${t.name}": ${t.before.length} items now, ${t.ids.length} after`
       : `Create "${t.name}": ${t.ids.length} items`).join('\n') +
-    warnings(plan), 'Save');
+    warnings(plan) + (todo.some(t => t.id)
+      ? '\n\n' + changeText(todo.flatMap(t => t.before || []), plan.ids, new Map([...names, ...plan.labels])) : ''), 'Save');
   if (!ok) { status('Cancelled. Nothing was changed.'); return; }
   const replaced = todo.filter(t => t.id);
   if (replaced.some(t => !sameList(t.before, t.ids)))
@@ -1657,6 +1794,7 @@ function sample() {
   return Array.from({length: Math.min(20, ids.length)}, (_, i) => ids[Math.floor(i * step)]);
 }
 function rememberName(name) {
+  if (S.source === 'IMDb links') return remember({source: 'paste', imdb: {name, ids: sample()}});
   if (S.source === 'MDBList') remember({source: 'mdb', mdbName: name});
   else if (S.source === 'AniList') remember({source: 'anilist', aniNames: {...saved.aniNames, [S.aniShown]: name}});
   else remember({source: 'imdb', imdb: {name, ids: sample()}});
@@ -1666,6 +1804,67 @@ function nameForCsv() {
   const last = saved.imdb, here = new Set(S.csvIds);
   if (!last || !Array.isArray(last.ids) || !last.ids.length) return '';
   return last.ids.filter(id => here.has(id)).length * 2 > last.ids.length ? String(last.name || '') : '';
+}
+/* Ticks and Episodes boxes changed by hand, kept for the last few lists. Rows are told apart by title number
+   and by what the list itself asked for, so a list that grows or is reordered keeps its changes. */
+const EDITS = STORE + '-edits';
+function keyRows(rows) {
+  const used = new Set(rows.map(r => r.key));
+  for (const row of rows) {
+    if (row.key || row.kind === 'none') continue;
+    let n = 0;
+    while (used.has(`${row.tt}|${row.selection}|${n}`)) n++;
+    row.key = `${row.tt}|${row.selection}|${n}`;
+    row.from = {on: row.on, selection: row.selection};
+    used.add(row.key);
+  }
+}
+function storedEdits() {
+  try { const all = JSON.parse(localStorage.getItem(EDITS)); return Array.isArray(all) ? all : []; }
+  catch { return []; }
+}
+/* A link or AniList list is known by name. A file or pasted list is the same one if most of its numbers match. */
+function sameAs(entry) {
+  if (entry.kind !== S.list.kind) return false;
+  if (S.list.name) return entry.name === S.list.name;
+  const here = new Set(S.csvIds);
+  return Array.isArray(entry.ids) && entry.ids.filter(id => here.has(id)).length * 2 > entry.ids.length;
+}
+function restoreEdits(rows) {
+  const count = {unticked: 0, ticked: 0, picks: 0};
+  const edits = S.list && storedEdits().find(sameAs)?.edits;
+  if (!edits) return count;
+  for (const row of rows) {
+    const edit = row.key && edits[row.key];
+    if (!edit) continue;
+    if (typeof edit.on === 'boolean' && edit.on !== row.on) { row.on = edit.on; count[edit.on ? 'ticked' : 'unticked']++; }
+    if (typeof edit.selection === 'string' && edit.selection !== row.selection) {
+      row.selection = edit.selection;
+      try { readSelection(row.selection); } catch (e) { row.problems = [e.message]; }
+      count.picks++;
+    }
+  }
+  return count;
+}
+function saveEdits() {
+  if (!S.list) return;
+  const all = storedEdits(), old = all.find(sameAs);
+  const edits = {...old?.edits};
+  for (const row of S.rows) {
+    if (!row.key) continue;
+    const edit = {};
+    if (row.on !== row.from.on) edit.on = row.on;
+    if (row.selection !== row.from.selection) edit.selection = row.selection;
+    if (Object.keys(edit).length) edits[row.key] = edit;
+    else delete edits[row.key];
+  }
+  const rest = all.filter(e => e !== old);
+  if (Object.keys(edits).length) rest.unshift({...S.list, edits});
+  try {
+    if (rest.length) localStorage.setItem(EDITS, JSON.stringify(rest.slice(0, 10)));
+    else localStorage.removeItem(EDITS);
+    if (rest.length) $('remembered').hidden = false;
+  } catch {}
 }
 /* What an update replaced, kept so it can be undone after a reload. It holds item IDs only. */
 function setUndo(lists) {
@@ -1684,22 +1883,23 @@ function recallUndo() {
   if (!S.previous && undo && undo.server === S.conn.base && Array.isArray(undo.lists) && undo.lists.length &&
     undo.lists.every(l => S.playlists.some(p => p.id === l.id))) S.previous = undo.lists;
 }
-const hasUndo = () => { try { return !!localStorage.getItem(UNDO); } catch { return false; } };
+const hasStored = () => { try { return !!(localStorage.getItem(UNDO) || localStorage.getItem(EDITS)); } catch { return false; } };
 function applySaved() {
   if (saved.server) $('server').value = saved.server;
   if (saved.mdbUrl) $('mdbUrl').value = saved.mdbUrl;
   if (saved.aniUser) $('aniUser').value = saved.aniUser;
   if (saved.aniOrder in ANI_ORDERS) $('aniOrder').value = saved.aniOrder;
   if (saved.source === 'mdb') $('srcMdb').checked = true;
+  if (saved.source === 'paste') $('srcPaste').checked = true;
   if (saved.source === 'anilist') $('srcAni').checked = true;
   if (saved.signin === 'key') $('byKey').checked = true;
   // versions up to 0.14.1 could store an addon link with the undo
   try { if (/\/stremio\//i.test(JSON.parse(localStorage.getItem(UNDO)).server)) localStorage.removeItem(UNDO); } catch {}
-  $('remembered').hidden = !Object.keys(saved).length && !hasUndo();
+  $('remembered').hidden = !Object.keys(saved).length && !hasStored();
   showPanes();
 }
 $('forget').onclick = () => {
-  try { localStorage.removeItem(STORE); localStorage.removeItem(UNDO); } catch {}
+  try { for (const key of [STORE, UNDO, EDITS]) localStorage.removeItem(key); } catch {}
   saved = {};
   $('server').value = $('mdbUrl').value = $('aniUser').value = '';
   dropAniLists();
@@ -1999,10 +2199,113 @@ $('mRename').onclick = () => run('Rename playlist', async () => {
   if (S.edit.name !== name) throw new Error('The server did not take the new name.');
   status(`Renamed to "${name}".`, 'good');
 });
+function download(name, text, type) {
+  const a = el('a', {href: URL.createObjectURL(new Blob([text], {type})), download: name});
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* A backup names what is in a playlist. It holds no address, key or sign-in. */
+const BACKUP = 'playlist-backup';
+const serverKind = () => S.conn.meta ? 'AIOMetadata' : 'AIOStreams';
+async function backUp(lists, file) {
+  const playlists = [];
+  for (const [i, {id, name}] of lists.entries()) {
+    progress('Reading playlists', i + 1, lists.length);
+    const {ids, labels} = await readHeld(id);
+    // the titles are only for a person reading the file
+    const titles = ids.map(x => { const l = labels.get(x); return !l ? '' : l.show ? `${l.show} ${l.code}` : l.title; });
+    playlists.push({name, ids, titles});
+  }
+  download(file, JSON.stringify({app: 'AIOPlaylist Manager', type: BACKUP, version: 1, server: serverKind(),
+    saved: new Date().toISOString(), playlists}, null, 1), 'application/json');
+  return playlists;
+}
+const fileName = name => name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 60) || 'playlist';
+$('mBackup').onclick = () => run('Back up playlist', async () => {
+  const {id, name} = S.edit, unsaved = dirty();
+  const [list] = await backUp([{id, name}], `${fileName(name)} backup.json`);
+  status(`Downloaded a backup of "${name}", ${items(list.ids.length)}.` +
+    (unsaved ? ' It holds what is on your server, without your unsaved changes.' : ''), 'good');
+});
+$('mBackupAll').onclick = () => run('Back up all playlists', async () => {
+  await loadPlaylists();
+  if (!S.playlists.length) throw new Error('You have no playlists to back up.');
+  const done = await backUp(S.playlists, `playlists backup ${new Date().toISOString().slice(0, 10)}.json`);
+  status(`Downloaded a backup of ${done.length} playlist${done.length === 1 ? '' : 's'}.`, 'good');
+});
+
+function readBackup(text) {
+  let data = null;
+  try { data = JSON.parse(text); } catch {}
+  const lists = data?.type === BACKUP && Array.isArray(data.playlists) ? data.playlists : [];
+  // the IDs go into requests, so anything else is refused
+  if (!lists.length || !lists.every(l => l && typeof l.name === 'string' && l.name.trim() && Array.isArray(l.ids) &&
+    l.ids.every(id => typeof id === 'string' && /^[0-9a-f]{32}$/i.test(id))))
+    throw new Error('That is not a playlist backup from this tool.');
+  return data;
+}
+async function restoreBackup(data) {
+  if (data.server !== serverKind())
+    throw new Error(`This backup is from ${data.server === 'AIOMetadata' ? 'an AIOMetadata' : 'an AIOStreams'} server, ` +
+      'so its items would not be found on this one.');
+  await loadPlaylists();
+  const taken = new Set(S.playlists.map(p => p.name));
+  const todo = data.playlists.map(l => {
+    const base = l.name.trim().slice(0, 180);
+    let name = base;
+    for (let n = 1; taken.has(name); n++) name = `${base} (restored${n > 1 ? ' ' + n : ''})`;
+    taken.add(name);
+    return {name, ids: l.ids.slice(0, LIMIT)};
+  });
+  const shown = todo.slice(0, 20).map(t => `Create "${t.name}": ${items(t.ids.length)}`);
+  if (todo.length > 20) shown.push(`and ${todo.length - 20} more`);
+  if (!await ask(`Restore from this backup?\n\n${shown.join('\n')}\n\nThe playlists you have are not changed.`, 'Restore'))
+    return status('Cancelled. Nothing was changed.');
+  const done = [], short = [];
+  let making = '';
+  try {
+    for (const {name, ids} of todo) {
+      making = (await call('POST', '/Playlists', {body: {Name: name}})).Id;
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        progress(`Restoring "${name}"`, Math.min(i + CHUNK, ids.length), ids.length);
+        await call('POST', `/Playlists/${making}/Items`, {query: {ids: ids.slice(i, i + CHUNK).join(',')}});
+      }
+      // a server leaves out what it has no details for, so see what went in
+      const got = await itemsIn(making), there = new Set(got);
+      compare(got, ids.filter(x => there.has(x)));
+      if (ids.length && !got.length) {
+        await call('DELETE', `/Items/${making}`);
+        short.push(`"${name}" was not made, as your server has none of it`);
+      } else {
+        done.push(`"${name}"`);
+        if (got.length < ids.length) short.push(`"${name}" got ${got.length} of ${ids.length}`);
+      }
+      making = '';
+    }
+  } catch (e) {
+    S.stop = false;
+    // the half-made one is removed, so restoring again starts clean
+    if (making) await call('DELETE', `/Items/${making}`).catch(x => log('ERROR', `Cleanup failed: ${x.message}`));
+    if (done.length) e.message += ` Already restored: ${named(done)}.`;
+    throw e;
+  } finally {
+    await loadPlaylists().catch(x => log('ERROR', `Could not reload playlists: ${x.message}`));
+  }
+  status([done.length ? `Restored ${named(done)}.` : '', short.length ? `Not everything went in: ${named(short)}.` : ''].join(' ').trim(),
+    short.length ? '' : 'good');
+}
+// so that picking the same file again reads it again
+$('mFile').onclick = () => { $('mFile').value = ''; };
+$('mFile').onchange = () => {
+  const file = $('mFile').files[0];
+  if (file) run('Restore backup', async () => restoreBackup(readBackup(await file.text())));
+};
+
 $('mDelete').onclick = () => run('Delete playlist', async () => {
   const {id, name, before} = S.edit;
   if (!await ask(`Delete the playlist "${name}" with its ${items(before.length)}?\n\nThis can't be undone. ` +
-    'Your films and shows are not touched.', 'Delete')) return status('Cancelled. Nothing was changed.');
+    'Your films and shows are not touched. To keep a copy, cancel and press "Download backup" first.', 'Delete')) return status('Cancelled. Nothing was changed.');
   await call('DELETE', `/Items/${id}`);
   if (S.previous?.some(x => x.id === id)) setUndo(null);
   closeEditor();
@@ -2110,11 +2413,7 @@ $('copy').onclick = async () => {
     status('Could not copy automatically. The report is selected below, so copy it from there.');
   }
 };
-$('save').onclick = () => {
-  const a = el('a', {href: URL.createObjectURL(new Blob([report()], {type: 'text/plain'})), download: 'debug-report.txt'});
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+$('save').onclick = () => download('debug-report.txt', report(), 'text/plain');
 $('version').textContent = 'v' + VERSION;
 applySaved();
 log('INFO', `Version ${VERSION} loaded`);

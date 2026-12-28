@@ -54,6 +54,8 @@ run(async () => {
   const title = await middle('#mRows li:nth-child(4) .what');
   await swipe(title, {x: title.x, y: title.y - 200});
   ok(await page.evaluate(() => $('mRows').scrollTop) > 50 && await order() === before, 'swiping the title scrolls the list');
+  // the swipe leaves the list coasting, and a touch during that only stops it
+  await page.waitForTimeout(800);
   await page.evaluate(() => { $('mRows').scrollTop = 0; });
 
   // held at the bottom of the list, it scrolls on to rows that were out of sight

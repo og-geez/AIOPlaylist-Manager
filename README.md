@@ -7,9 +7,11 @@ AIOStreams or AIOMetadata server.
 
 
 - Keeps the list's order, including single seasons and episodes.
+- Takes pasted IMDb links as well as lists.
 - Shows what will be added, and lets you edit it, before anything changes.
 - Updates the same playlist when your list grows.
 - Manages the playlists you have: reorder, sort, remove, rename and delete.
+- Backs playlists up to a file and restores them.
 - One HTML file with no backend. Nothing to install.
 
 **Status: early.** MDBList and IMDb imports, AIOStreams and AIOMetadata servers,
@@ -21,7 +23,7 @@ part. That is still only a few setups, so please report problems.
 - An AIOStreams or AIOMetadata server with its Jellyfin API turned on. A regular
   Jellyfin server is not supported.
 - A list: an MDBList link and your free MDBList API key, a CSV exported from
-  IMDb, or your AniList username.
+  IMDb, some IMDb links, or your AniList username.
 
 ## Quick start
 
@@ -30,6 +32,7 @@ part. That is still only a few setups, so please report problems.
    because browsers stop an `https://` page from reaching it.
 2. **Load your list.**
    - **IMDb file:** open your list on IMDb, choose **Export**, and pick the CSV.
+   - **IMDb links:** paste links or tt numbers ([details](#pasting-imdb-links)).
    - **MDBList link:** paste the list link and your API key, then **Load list**.
    - **AniList:** type your username, then **Load lists** ([details](#anilist-lists)).
 3. **Check your list.** Untick anything you don't want, and change which
@@ -61,6 +64,14 @@ Connect**, and approve the code it shows:
 **API key (AIOStreams).** In the configuration page, go to **Save & Install**,
 **Jellyfin apps**, **API keys**. Add a key, save your configuration, then copy
 it. Enter the server address, choose **API key**, paste it and press **Connect**.
+
+## Pasting IMDb links
+
+Choose **IMDb links** and paste one link or tt number per line, in the order you
+want them. For a show you can add seasons or episodes on the same line, such as
+`tt1234567 Season 1 Ep. 1-3`. Titles show as numbers until you check them
+against your server, which says which are movies and which are shows. To update
+a playlist later, paste the list again.
 
 ## Choosing seasons and episodes on IMDb
 
@@ -110,6 +121,9 @@ your public profile shows can be read.
 
 ## Updating and undoing
 
+- Before an update replaces anything, you are shown what it adds and removes.
+- Rows you untick and **Episodes** boxes you change are remembered for that list,
+  in the same browser, and put back when you load it again.
 - To update a playlist, load the list again, connect, and pick the playlist in
   the **Playlist** box. If one matches the name in **Name for a new playlist**,
   it is picked for you. Updating **replaces** what is in it, and asks you first.
@@ -137,6 +151,11 @@ Choose **My playlists** at the top, connect to your server and pick a playlist.
 - An item your server has no details for at the moment shows as *Unknown item*
   and stays in the playlist unless you remove it.
 
+**Backups.** **Download backup** saves the open playlist to a file, and **Back up
+all playlists** (under **Backups**) saves every one. Restoring a file makes new
+playlists and leaves the ones you have alone. A backup works on the same kind of
+server it came from, and holds no address or key.
+
 ## Your keys and data
 
 - Your browser talks only to your server, to MDBList for MDBList lists, to
@@ -147,7 +166,8 @@ Choose **My playlists** at the top, connect to your server and pick a playlist.
   username (with the list and order you picked) and playlist name, so you don't have to type them again. **Forget them** at the top of the
   page clears them. For an IMDb list it also keeps a few of the list's title
   numbers, so the name is only filled in for the same list. The last update is
-  kept too, as item numbers, so it can be undone.
+  kept too, as item numbers, so it can be undone, and so are your ticks and
+  **Episodes** changes for the last ten lists, by title number.
 - An AIOStreams API key has administrator access. Remove it in AIOStreams when
   you no longer need it, or use Quick Connect.
 - AIOStreams can't end a Quick Connect sign-in early. This page only forgets it.

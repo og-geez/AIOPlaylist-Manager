@@ -86,7 +86,7 @@ def episodes(ref):
             if ref == 'tt9000003' and e == 3:
                 continue
             unaired = ref == 'tt9000004' and season == 2 and e > 2
-            out.append({'Id': dashed(episode_id(ref, season, e)), 'Name': 'Title %d-%d' % (season, e),
+            out.append({'Id': dashed(episode_id(ref, season, e)), 'Name': 'Title %d-%d' % (season, e), 'SeriesName': 'Show %s' % ref,
                         'ParentIndexNumber': season, 'IndexNumber': e, 'LocationType': 'FileSystem',
                         'PremiereDate': '2099-01-01T00:00:00Z' if unaired else '2020-01-01T00:00:00Z'})
             if ref in ('anilist:109', 'anilist:110'):   # as a server sends an episode it has no date for
