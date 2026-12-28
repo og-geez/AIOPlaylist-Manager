@@ -16,7 +16,7 @@ p{margin:6px 0}
 .dim{color:var(--dim);font-size:13px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
 label{display:block;font-size:13px;color:var(--dim);margin:8px 0 3px}
-input[type=text],input[type=search],input[type=password],select,textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=text],input[type=search],input[type=password],select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
 button{padding:8px 14px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer;margin:10px 8px 0 0}
 button.alt{background:transparent;color:var(--acc)}
 button:disabled{opacity:.45;cursor:default}
@@ -37,7 +37,7 @@ td input[type=text]{min-width:110px;padding:4px 6px}
 .seg input:checked+span{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .seg input:focus-visible+span{outline:2px solid var(--acc)}
 .seg input:disabled+span{opacity:.45;cursor:default}
-textarea{font:13px ui-monospace,monospace;margin-top:10px}
+textarea{width:100%;font:13px ui-monospace,monospace;margin-top:10px}
 button.link{background:none;border:0;padding:0;margin:0;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer}
 .badge{color:var(--ok);font-size:13px;font-weight:400;margin-left:8px}
 input[type=file]{max-width:100%;font:inherit;margin:6px 0}
@@ -97,7 +97,6 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <h2>1. Choose your list</h2>
 <div class="seg" role="radiogroup" aria-label="Where your list is">
 <label><input type="radio" name="source" id="srcImdb" checked><span>IMDb file</span></label>
-<label><input type="radio" name="source" id="srcPaste"><span>IMDb links</span></label>
 <label><input type="radio" name="source" id="srcMdb"><span>MDBList link</span></label>
 <label><input type="radio" name="source" id="srcAni"><span>AniList</span></label>
 </div>
@@ -122,12 +121,6 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <tr><td>no season mentioned</td><td>every aired episode, no specials</td></tr>
 </table>
 </details>
-</div>
-<div id="pastePane" hidden>
-<label for="pasteText">IMDb links or tt numbers, one per line, in the order you want them</label>
-<textarea id="pasteText" rows="6" spellcheck="false" autocapitalize="off" placeholder="https://www.imdb.com/title/tt1234567/&#10;tt7654321 Season 1 Ep. 1-3"></textarea>
-<p class="dim">For a show you can add seasons or episodes after it, as in the second line. Your server says which are movies and which are shows when you check.</p>
-<button id="pasteLoad">Load list</button>
 </div>
 <div id="mdbPane" hidden>
 <div class="row">
@@ -295,7 +288,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 
 <script>
 'use strict';
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 const PREVIEW = !['http:', 'https:', 'file:'].includes(location.protocol);
 const PREVIEW_HELP = 'This is a preview inside an app, which blocks connections. Save the file and open it in a browser such as Safari or Chrome.';
 const LIMIT = 1000, CHUNK = 40, GAP_MS = 130, MDB_MAX = 10000, CACHE_MS = 10 * 60 * 1000, PARALLEL = 4;
@@ -436,25 +429,6 @@ function readList(text) {
     }
     return row;
   });
-}
-
-/* One title per IMDb number, in the order written. Text on the same line is read like a list note. Whether it is
-   a movie or a show is not known until the server is asked, so the kind starts as "auto". */
-function readPasted(text) {
-  const rows = [];
-  for (const line of text.split(/\r?\n/)) {
-    const found = [...new Set(line.toLowerCase().match(/\btt\d{7,10}\b/g) || [])];
-    const note = found.length === 1 ? line.replace(/\S*imdb\.com\S*|\btt\d{7,10}\b[\/,;:|]*/gi, ' ').replace(/\s+/g, ' ').trim() : '';
-    for (const tt of found) {
-      const read = readNote(note);
-      // "Star Wars: Episode IV" is no warning for a movie, so these wait until it turns out to be a show
-      const named = read.selection !== 'all';
-      rows.push({pos: String(rows.length + 1), tt, title: tt, type: 'Not checked yet', note, kind: 'auto', selection: read.selection,
-        flags: named ? read.flags : [], showFlags: named ? [] : read.flags, problems: [], on: true, ids: []});
-    }
-  }
-  if (!rows.length) throw new Error('No IMDb links or tt numbers found. A tt number looks like tt1234567.');
-  return rows;
 }
 
 /* Selection text to [{season, first, last}]; null means every season. */
@@ -965,8 +939,8 @@ function refresh() {
   $('tmdbWhy').textContent = `This list has ${waiting} single episode${waiting === 1 ? '' : 's'}. ` +
     `To include ${waiting === 1 ? 'it' : 'them'}, add a TMDB API key.`;
   for (const id of ['tmdbKey', 'tmdbLoad']) $(id).disabled = S.busy;
-  for (const id of ['srcImdb', 'srcPaste', 'srcMdb', 'srcAni', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
-  for (const id of ['pasteText', 'pasteLoad', 'resetEdits', 'mBackup', 'mBackupAll', 'mFile']) $(id).disabled = S.busy;
+  for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey', 'forget']) $(id).disabled = S.busy;
+  for (const id of ['resetEdits', 'mBackup', 'mBackupAll', 'mFile']) $(id).disabled = S.busy;
   $('connBadge').hidden = !S.conn;
   $('profileField').hidden = !S.conn || $('profile').options.length < 2;
   for (const id of ['modeImport', 'modeManage', 'mList', 'mUndo']) $(id).disabled = S.busy;
@@ -1006,7 +980,7 @@ function renderRows() {
     box.setAttribute('aria-label', 'Include ' + row.title);
     box.onchange = () => { row.on = box.checked; changed(row); };
     let pick;
-    if (row.kind === 'show' || row.kind === 'auto') {
+    if (row.kind === 'show') {
       pick = el('input', {type: 'text', value: row.selection});
       pick.setAttribute('aria-label', 'Episodes for ' + row.title);
       pick.onchange = () => {
@@ -1071,9 +1045,7 @@ function summarise() {
   const on = S.rows.filter(r => r.on);
   const flagged = S.rows.filter(r => r.flags.length || r.problems.length).length;
   const count = (kind, one) => { const n = on.filter(r => r.kind === kind).length; return `${n} ${one}${n === 1 ? '' : 's'}`; };
-  const unsure = on.filter(r => r.kind === 'auto').length;
-  $('summary').textContent = `${on.length} of ${S.rows.length} rows ticked: ${count('movie', 'movie')}, ${count('show', 'show entry').replace('entrys', 'entries')}` +
-    `${unsure ? `, ${unsure} not checked yet` : ''}. ` +
+  $('summary').textContent = `${on.length} of ${S.rows.length} rows ticked: ${count('movie', 'movie')}, ${count('show', 'show entry').replace('entrys', 'entries')}. ` +
     (flagged ? `${flagged} with a warning or problem.` : 'Nothing needs attention.');
 }
 
@@ -1132,21 +1104,6 @@ $('file').onchange = async () => {
     showRows(rows, 'IMDb CSV', {kind: 'imdb', ids: sample()});
     suggestName(nameForCsv() || $('name').dataset.default);
     remember({source: 'imdb'});
-  } catch (e) { log('ERROR', e.message); status(e.message, 'err'); }
-};
-$('pasteLoad').onclick = () => {
-  feedbackIn('listBox');
-  status('');
-  showRows([], 'none');
-  dropAniLists();
-  $('file').value = '';
-  try {
-    const rows = readPasted($('pasteText').value);
-    log('STEP', `Read pasted links: ${rows.length} titles`);
-    S.csvIds = [...new Set(rows.map(r => r.tt))];
-    showRows(rows, 'IMDb links', {kind: 'paste', ids: sample()});
-    suggestName(nameForCsv() || $('name').dataset.default);
-    remember({source: 'paste'});
   } catch (e) { log('ERROR', e.message); status(e.message, 'err'); }
 };
 $('mdbLoad').onclick = () => run('Load MDBList', async () => {
@@ -1223,13 +1180,12 @@ for (const [fields, button] of [[['mdbUrl', 'mdbKey'], () => 'mdbLoad'], [['aniU
   for (const id of fields) $(id).onkeydown = e => { if (e.key === 'Enter' && !$(button()).disabled) $(button()).click(); };
 function showPanes() {
   $('imdbPane').hidden = !$('srcImdb').checked;
-  $('pastePane').hidden = !$('srcPaste').checked;
   $('mdbPane').hidden = !$('srcMdb').checked;
   $('aniPane').hidden = !$('srcAni').checked;
   $('quickPane').hidden = !$('byQuick').checked;
   $('keyPane').hidden = !$('byKey').checked;
 }
-for (const id of ['srcImdb', 'srcPaste', 'srcMdb', 'srcAni', 'byQuick', 'byKey']) $(id).onchange = showPanes;
+for (const id of ['srcImdb', 'srcMdb', 'srcAni', 'byQuick', 'byKey']) $(id).onchange = showPanes;
 // a browser may bring the last choice back after a reload
 window.addEventListener('pageshow', showPanes);
 $('target').onchange = refresh;
@@ -1443,15 +1399,13 @@ async function resolveAll() {
   const rows = S.rows.filter(r => r.on);
   if (!rows.length) throw new Error('No rows are ticked.');
   for (const row of S.rows) { row.problems = []; row.ids = []; delete row.count; delete row.stale; paint(row); }
-  const mayBeShow = rows.filter(r => r.kind === 'show' || r.kind === 'auto');
-  for (const row of mayBeShow) {
+  for (const row of rows.filter(r => r.kind === 'show')) {
     try { row.wanted = readSelection(row.selection); }
     catch (e) { row.problems = [e.message]; paint(row); throw new Error(`Row ${row.pos} (${row.title}): ${e.message}`); }
   }
   const started = Date.now();
   const episodes = new Map(), failed = new Map();
-  const shows = new Map(mayBeShow.map(r => [r.tt, r.title]));
-  const reading = rows.some(r => r.kind === 'auto') ? 'Looking up titles' : 'Reading episode lists';
+  const shows = new Map(rows.filter(r => r.kind === 'show').map(r => [r.tt, r.title]));
   let done = 0;
   const readShow = async tt => {
     try {
@@ -1467,17 +1421,15 @@ async function resolveAll() {
       log('ERROR', `Could not read ${tt}: ${e.message}`);
     }
   };
-  if (shows.size) progress(reading, 0, shows.size);
+  if (shows.size) progress('Reading episode lists', 0, shows.size);
   await inParallel([...shows.keys()], async tt => {
     await readShow(tt);
-    progress(reading, ++done, shows.size);
+    progress('Reading episode lists', ++done, shows.size);
   });
   // a server that was only busy may manage it when asked again on its own
   for (const tt of [...failed.keys()]) await readShow(tt);
-  // a pasted title is a show if the server has episodes for it, and otherwise a movie
-  const kindOf = r => r.kind !== 'auto' ? r.kind : failed.has(r.tt) || episodes.get(r.tt).length ? 'show' : 'movie';
-  const movies = rows.filter(r => kindOf(r) === 'movie');
-  const known = new Set(), names = new Map();
+  const movies = rows.filter(r => r.kind === 'movie');
+  const known = new Set();
   const groups = [];
   for (let i = 0; i < movies.length; i += CHUNK) groups.push(movies.slice(i, i + CHUNK));
   let checked = 0;
@@ -1489,7 +1441,6 @@ async function resolveAll() {
       // AIOStreams answers an AniList number it has no details for with the number as the name
       if ((!S.conn.meta || item.Type === 'Movie') && !/^(anilist:|tmdb:|tt)\d+$/.test(item.Name)) {
         known.add(item.Id);
-        names.set(item.Id, item.Name);
       }
     }
   };
@@ -1503,20 +1454,11 @@ async function resolveAll() {
     progress('Checking movies', checked += group.length, movies.length);
   });
   const seen = new Set(), labels = new Map();
-  let identified = false;
-  /* Once the server has said what a pasted title is, the row becomes an ordinary movie or show row. */
-  const identify = (row, kind, title) => {
-    Object.assign(row, {kind, title: title || row.tt, type: kind === 'show' ? 'TV show' : 'Movie'});
-    if (kind === 'show') row.flags.push(...row.showFlags);
-    identified = true;
-  };
   for (const row of rows) {
     let ids;
-    const kind = kindOf(row);
-    if (kind === 'movie') {
+    if (row.kind === 'movie') {
       const id = movieIds.get(row);
       ids = [id];
-      if (row.kind === 'auto' && known.has(id)) identify(row, 'movie', names.get(id));
       labels.set(id, {title: row.title});
       if (!known.has(id)) {
         // without details there is no telling which form of an AniList ID would play
@@ -1528,7 +1470,6 @@ async function resolveAll() {
       row.problems.push(`Skipped: your server answered ${failed.get(row.tt)} for this show`);
     } else {
       const all = episodes.get(row.tt);
-      if (row.kind === 'auto') identify(row, 'show', all[0].show);
       for (const x of all) labels.set(x.id, {show: x.show || row.title, code: `S${x.s}E${x.e}`});
       const picked = pickEpisodes(all, row.wanted, row.tt.startsWith('anilist:'), row.finished);
       ids = picked.ids;
@@ -1546,8 +1487,8 @@ async function resolveAll() {
     problemRows: rows.filter(r => r.problems.length).length, skipped: [...shows].filter(([tt]) => failed.has(tt)).map(([, title]) => title)};
   for (const r of rows.filter(r => r.problems.length)) log('ROW', `${r.pos} ${r.tt} [${r.selection}]: ${r.problems.join('; ')}`);
   log('INFO', `Resolved ${plan.ids.length} items in ${plan.parts.length} playlist(s), ${plan.problemRows} rows with problems, in ${((Date.now() - started) / 1000).toFixed(1)}s`);
-  if (identified) renderRows();
-  else { S.rows.forEach(paint); applyFilter(); summarise(); }
+  S.rows.forEach(paint);
+  applyFilter(); summarise();
   if (!plan.ids.length) throw new Error('Nothing on this list was found on your server.' + skippedText(plan));
   return plan;
 }
@@ -1794,7 +1735,6 @@ function sample() {
   return Array.from({length: Math.min(20, ids.length)}, (_, i) => ids[Math.floor(i * step)]);
 }
 function rememberName(name) {
-  if (S.source === 'IMDb links') return remember({source: 'paste', imdb: {name, ids: sample()}});
   if (S.source === 'MDBList') remember({source: 'mdb', mdbName: name});
   else if (S.source === 'AniList') remember({source: 'anilist', aniNames: {...saved.aniNames, [S.aniShown]: name}});
   else remember({source: 'imdb', imdb: {name, ids: sample()}});
@@ -1823,7 +1763,7 @@ function storedEdits() {
   try { const all = JSON.parse(localStorage.getItem(EDITS)); return Array.isArray(all) ? all : []; }
   catch { return []; }
 }
-/* A link or AniList list is known by name. A file or pasted list is the same one if most of its numbers match. */
+/* A link or AniList list is known by name. A file is the same one if most of its numbers match. */
 function sameAs(entry) {
   if (entry.kind !== S.list.kind) return false;
   if (S.list.name) return entry.name === S.list.name;
@@ -1890,7 +1830,6 @@ function applySaved() {
   if (saved.aniUser) $('aniUser').value = saved.aniUser;
   if (saved.aniOrder in ANI_ORDERS) $('aniOrder').value = saved.aniOrder;
   if (saved.source === 'mdb') $('srcMdb').checked = true;
-  if (saved.source === 'paste') $('srcPaste').checked = true;
   if (saved.source === 'anilist') $('srcAni').checked = true;
   if (saved.signin === 'key') $('byKey').checked = true;
   // versions up to 0.14.1 could store an addon link with the undo

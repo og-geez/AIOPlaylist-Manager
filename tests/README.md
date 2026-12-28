@@ -25,7 +25,7 @@ npm test
 | `anilist.test.js` | looking up one AniList number in the Debugger |
 | `anilist-list.test.js` | reading AniList lists by username and making playlists from them |
 | `manage.test.js` | the playlist manager |
-| `paste.test.js` | pasted IMDb links, and remembering ticks and Episodes boxes |
+| `edits.test.js` | remembering ticks and Episodes boxes |
 | `backup.test.js` | the list of what an update changes, and playlist backup and restore |
 | `grab.test.js` | dragging a row by its handle with a finger on a phone-sized screen |
 
